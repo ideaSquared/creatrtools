@@ -1,7 +1,7 @@
 // The bar at the top of every page, and the buttons that ask the window for a file.
 {
   const bar = document.createElement('nav'); bar.className = 'top'; bar.ariaLabel = 'Tools'
-  bar.innerHTML = '<a class="brand" href="/"><img src="/web/mark.svg" alt="">CreatrTools</a><a href="/shorts">Shorts</a><a href="/thumbnails">Thumbnails</a>'
+  bar.innerHTML = '<a class="brand" href="/"><img src="/web/mark.svg" alt="">CreatrTools</a><a href="/shorts">Videos</a><a href="/thumbnails">Thumbnails</a>'
   for (const a of bar.querySelectorAll('a')) if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page')
   document.currentScript.replaceWith(bar)
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Shorts - CreatrTools</title>
+<title>Videos - CreatrTools</title>
 <link rel="stylesheet" href="/web/style.css">
 <style>
 :root { --ground:var(--bg); --panel:var(--surface); --raised:var(--surface-muted); --line:var(--border); --dim:var(--text-muted);
@@ -23,29 +23,38 @@ h1 { font:600 20px var(--title); margin:0 8px 0 0 }
 details[open] { flex-basis:100%; order:9 } details form:not([hidden]) { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:10px 0 4px } .line { flex-basis:100% }
 #queue { order:10; flex-basis:100%; list-style:none; margin:0; padding:0; max-height:30vh; overflow:auto } #queue:empty { display:none }
 #queue li { display:flex; gap:12px; align-items:center; padding:5px 0; border-top:1px solid var(--line) } #queue b { overflow-wrap:anywhere } #queue button { padding:3px 10px } #queue small { flex:1 }
-main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(330px,1.1fr) auto minmax(380px,1.2fr) }
-main > * { min-height:0; padding:16px 20px; display:flex; flex-direction:column }
+main { flex:1; min-height:0; display:grid; grid-template-columns:auto minmax(380px,1fr) }
+main > * { min-height:0; padding:12px 20px; display:flex; flex-direction:column }
 .bar { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap }
-#clips,#captions { overflow:auto; flex:1; min-height:0; padding:3px; margin:0 -3px }
-.clip { display:grid; grid-template-columns:auto 1fr auto; align-items:center; border-radius:6px; padding:0 0 0 10px; margin-bottom:4px }
-.clip:hover { background:var(--panel) } .clip.on { background:var(--raised) }
-.clip .watch { margin-right:10px } .clip button:not(.watch) { display:grid; grid-template-columns:72px 1fr; gap:14px; align-items:center; text-align:left; background:none; padding:8px 10px 8px 4px; width:100% }
-.clip img { width:72px; aspect-ratio:9/16; object-fit:cover; background:#000; border-radius:3px; display:block }
-.clip b { font:600 18px/1.2 var(--title); display:block; margin-bottom:4px; overflow-wrap:anywhere } .clip small { display:block }
+#captions { overflow:auto; flex:1; min-height:0; padding:3px; margin:0 -3px }
+#line { position:relative; height:34px; margin:0 20px; background:var(--panel); border-radius:6px; cursor:crosshair; touch-action:none; overflow:hidden; flex:none }
+#line button { position:absolute; top:5px; bottom:5px; padding:0; min-width:5px; border-radius:4px; background:var(--dim); opacity:.6 } #line button:hover,#line .on { opacity:1 } #line .yours { background:var(--extraction) } #line .on { outline:2px solid var(--text) }
+#chosenPart { position:absolute; inset-block:0; background:color-mix(in srgb,var(--gold) 45%,transparent); border-inline:2px solid var(--gold); pointer-events:none } #head { position:absolute; inset-block:0; width:2px; background:var(--text); pointer-events:none }
+#part { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:8px 20px 0; min-height:36px; flex:none }
+#strip { padding:4px 20px 10px; flex:none } #strip .bar { margin-bottom:6px } #strip .bar > :first-child { margin-right:auto }
+#clips { display:flex; gap:6px; overflow-x:auto; padding:3px; margin:0 -3px }
+.clip { display:grid; grid-template-columns:auto 1fr; align-items:center; border-radius:6px; padding:0 0 0 10px; flex:0 0 290px; position:relative; background:var(--panel) }
+.clip.on { background:var(--raised); outline:2px solid var(--gold); outline-offset:-2px } .clip.dropped { opacity:.55 }
+.clip .small { padding:2px 9px; font-size:13px } .clip .acts { grid-column:2; display:flex; gap:6px; padding:0 8px 8px 72px } .clip .open { display:grid; grid-template-columns:56px 1fr; gap:12px; align-items:center; text-align:left; background:none; padding:8px 10px 6px 4px; width:100% }
+.clip img { width:56px; aspect-ratio:9/16; object-fit:cover; background:#000; border-radius:3px; display:block }
+.clip b { font:600 15px/1.25 var(--title); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-bottom:3px; overflow-wrap:anywhere } .clip.video .open { grid-template-columns:120px 1fr } .clip.video img { width:120px; aspect-ratio:16/9 } .clip.video { flex-basis:360px } .clip.video .acts { padding-left:136px } .clip small { display:block }
 .extraction { color:var(--extraction) } .death { color:var(--death) } .done { color:var(--extraction)!important }
 .strength { height:4px; width:120px; background:var(--line); border-radius:2px; margin:6px 0 } .strength i { display:block; height:100%; background:var(--dim); border-radius:2px }
-#stage { background:var(--surface-muted); align-items:stretch; width:calc((100vh - 330px)*.5625 + 40px); min-width:300px }
-canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; display:block; cursor:pointer } #source { display:none }
+#stage { background:var(--surface-muted); align-items:stretch; width:max(300px,calc((100vh - 480px)*.5625 + 40px)) }
+canvas { width:100%; flex:1; min-height:0; object-fit:contain; display:block; cursor:pointer } #source { display:none }
 .play { display:grid; grid-template-columns:76px 1fr auto; gap:10px; align-items:center; margin-top:10px; font-variant-numeric:tabular-nums }
-.trim { display:grid; grid-template-columns:auto 1fr auto; gap:6px 8px; align-items:center; margin-top:10px } .trim input { width:100%; min-width:0 }
-#name { font:600 22px var(--title); padding:8px 12px; width:100% } .name { display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:12px }
+.trim { display:flex; flex-wrap:wrap; margin-bottom:12px; gap:6px 8px; align-items:center } .trim input { width:80px; min-width:0 }
+#name { font:600 22px var(--title); padding:8px 12px; width:100% } .name { display:grid; grid-template-columns:auto 1fr auto; gap:8px; margin-bottom:12px }
 .look { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; margin-bottom:12px }
-.long #stage { width:min(46vw,calc((100vh - 270px)*1.7778 + 40px)) } .long canvas { aspect-ratio:16/9 } .long :is(.trim,.name,.look > :not(#maskRow)) { display:none!important }
-.row { display:grid; grid-template-columns:34px 70px 70px 1fr 32px 32px; gap:5px; padding:2px; border-radius:4px } .row > * { padding:5px 7px; min-width:0 }
+.long #stage { width:min(56vw,calc((100vh - 430px)*1.7778 + 40px)) } .long :is(.trim,.name,.look > :not(#maskRow)) { display:none!important }
+.row { display:grid; grid-template-columns:58px 1fr 32px 32px; gap:5px; padding:2px; border-radius:4px } .row > * { padding:5px 7px; min-width:0 }
 .row input[type=number] { appearance:textfield; padding-inline:6px; font-variant-numeric:tabular-nums; color:var(--dim) }
-.row.unsure input:nth-of-type(3) { border-color:var(--gold) } .hint { grid-column:4; justify-self:start; font-size:13px; padding:2px 8px!important }
-.row.gone > * { opacity:.45 } .row.now { background:var(--line) } .row button { padding:0 }
-@media (max-width:1100px) { html,body { height:auto } main { display:block } #stage { width:auto } canvas { max-width:360px; margin:auto } #clips,#captions { max-height:70vh } #job { margin:0 } }
+.row.unsure input:nth-of-type(3) { border-color:var(--gold) } .times .row { grid-template-columns:58px 70px 70px 1fr 32px 32px } main:not(.times) .row input[type=number] { display:none } .row.picked { background:color-mix(in srgb,var(--gold) 30%,transparent) } .row > button:first-child { font-variant-numeric:tabular-nums; font-size:13px; color:var(--dim); touch-action:none }
+.times .hint { grid-column:4 } .hint { grid-column:2; justify-self:start; font-size:13px; padding:2px 8px!important }
+.check { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-bottom:8px } #fixes > div { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; background:var(--raised); border-radius:8px; padding:6px 10px; margin-bottom:6px }
+#fixes button { background:var(--line); padding:3px 10px } #kept span { display:inline-flex; gap:6px; align-items:center; margin:6px 10px 0 0 } #kept button { padding:0 8px }
+.row.gone > * { opacity:.45 } .row.now { background:var(--line) } .row button { padding:0 } .row.now > button:first-child { color:var(--text) }
+@media (max-width:1100px) { html,body { height:auto } main { display:block } #stage,.long #stage { width:auto } canvas { height:50vh; flex:none } #captions { max-height:60vh } #job { margin:0 } }
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <filter id="lift" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table"/><feFuncG type="table"/><feFuncB type="table"/></feComponentTransfer></filter>
@@ -53,7 +62,7 @@ canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; disp
 <script src="/web/nav.js"></script>
 <header>
   <select id="project" aria-label="Video"></select>
-  <details id="new"><summary>Add videos</summary>
+  <details id="new"><summary>Upload video</summary>
     <form><button type="button" id="choose" class="main" data-pick="video">Choose videos</button><span id="chosen">None chosen yet</span><i class="line"></i>
       <label>What is it? <select id="pack"></select></label>
       <label>Clips <input id="count" type="number" min="1" max="30" value="12" style="width:70px"></label>
@@ -75,26 +84,34 @@ canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; disp
   <ul id="queue" aria-label="Queue"></ul>
 </header>
 <main id="main">
-  <nav aria-label="Clips">
-    <div class="bar"><select id="sort" aria-label="Order"><option value="best">Strongest first</option><option value="time">In video order</option></select>
-      <button id="export" class="main">Export ticked videos</button></div>
-    <div id="clips"></div><small style="padding-top:8px; overflow-wrap:anywhere"><span id="where"></span> <button id="folder">Open the folder</button></small></nav>
   <section id="stage"><canvas id="view" width="540" height="960"></canvas><video id="source" preload="auto"></video>
     <div class="play"><button id="play">Play</button><input id="seek" type="range" min="0" step=".05" value="0" aria-label="Position"><span id="time"></span></div>
-    <div class="trim" title="Seconds. A start below 0, or a later end, makes the clip longer.">
-      <label for="start">Start</label><input id="start" type="number" step=".1"><button id="startHere">Start here</button>
-      <label for="end">End</label><input id="end" type="number" step=".1"><button id="endHere">End here</button></div></section>
+  </section>
   <section>
-    <div class="name"><input id="name" maxlength="100" aria-label="Title"><button id="copy">Copy title</button></div>
+    <div class="name"><button id="back">← Whole video</button><input id="name" maxlength="100" aria-label="Title"><button id="copy">Copy title</button></div>
+    <div class="trim" title="Seconds. A start below 0, or a later end, makes the short longer.">
+      <label for="start">Start</label><input id="start" type="number" step=".1"><button id="startHere">Start here</button>
+      <label for="end">End</label><input id="end" type="number" step=".1"><button id="endHere">End here</button></div>
     <div class="look">
       <label>Layout <select id="layout"><option value="auto">Auto</option><option value="fill">Fill the screen</option><option value="whole">Whole picture</option></select></label>
       <label><input id="brighten" type="checkbox">Brighten dark raids</label>
       <label id="maskRow"><input id="mask" type="checkbox">Hide swearing (captions and sound)</label>
       <label id="cardRow"><input id="card" type="checkbox">Show how the raid ended</label>
       <label id="cutRow"><input id="cut" type="checkbox">Cut out long menus</label></div>
-    <div class="bar"><small>Changes save by themselves. A purple box marks a word it was not sure of. Faded captions are in menus that are cut out. In the whole video, a caption with ! is shown big.</small><span id="state" role="status"></span></div>
+    <div class="bar"><small>Changes save by themselves. Click a time to play from there. A purple box marks a word it was not sure of, and a caption with ! is shown big in the whole video.</small><span id="state" role="status"></span></div>
+    <div class="check" id="check"><button id="next">Next unsure word</button><small><span id="unsure"></span> In a caption, Enter goes to the next one and Shift+Enter plays it again.</small>
+      <label><input id="times" type="checkbox">Edit the times</label>
+      <details id="kept"><summary>Remembered words</summary><div></div></details></div>
+    <div id="fixes"></div>
     <div id="captions"></div></section>
 </main>
+<div id="line" title="The whole video. Drag to choose a part, click a short to open it"><div id="chosenPart" hidden></div><div id="head"></div></div>
+<div id="part"><span id="partText"></span><button id="make" class="main" hidden>Make a short</button><button id="unpick" hidden>Clear</button></div>
+<section id="strip">
+  <div class="bar"><small><span id="where"></span> <button id="folder">Open the folder</button></small><button id="dropped" hidden></button>
+    <select id="sort" aria-label="Order"><option value="best">Strongest first</option><option value="time">In video order</option></select>
+    <button id="export" class="main">Export ticked videos</button></div>
+  <div id="clips"></div></section>
 <script>
 const $ = id => document.getElementById(id), source = $('source'), ctx = $('view').getContext('2d')
 const tiny = el('canvas', {width:54, height:96}), small = tiny.getContext('2d')
@@ -120,9 +137,11 @@ function draw() {
   const c = clips[n]; if (!c || !L || source.readyState < 2) return
   const t = source.currentTime - c.s
   if (sound) { const on = !source.paused && swearing(c, t); voice.gain.value = on ? 0 : 1; bleep.gain.value = on ? .08 : 0 }
+  if (until && t >= until) { until = 0; source.pause() }
   const skip = gone(c, t), end = skip?.[1] >= length(c) - .01
   if (!source.paused && (t >= length(c) || end)) { source.pause(); source.currentTime = c.s + (gone(c, 0)?.[1] || 0) }
   else if (!source.paused && skip && !source.seeking) source.currentTime = c.s + skip[1]
+  $('head').style.left = source.currentTime / clips[-1].e * 100 + '%'
   if (document.activeElement !== $('seek') || !source.paused) $('seek').value = t
   $('time').textContent = skip ? 'Cut out' : c.whole ? `${clock(t)} / ${clock(c.e)}` : `${Math.max(0, t).toFixed(1)} / ${length(c).toFixed(1)}`; $('play').textContent = source.paused ? 'Play' : 'Pause'
   const k = source.videoHeight / 1080, W = source.videoWidth / k, bright = c.brighten && c.lift !== 1 ? 'url(#lift)' : 'none'
@@ -213,9 +232,10 @@ source.onplay = () => {
   }
   sound.resume()
 }
-function play() { if (source.paused) source.play(); else source.pause() }
+let until = 0        // where to stop, when only one caption is being checked
+function play() { until = 0; if (source.paused) source.play(); else source.pause() }
 $('play').onclick = $('view').onclick = play
-$('seek').oninput = e => { source.currentTime = clips[n].s + +e.target.value }
+$('seek').oninput = e => { until = 0; source.currentTime = clips[n].s + +e.target.value }
 
 // ---- editing
 function read() {
@@ -246,11 +266,14 @@ function save() {
 const settle = () => timer ? save() : saving
 function row([a, b, text]) {
   const d = el('div', {className:'row'})
-  const go = el('button', {textContent:'▶', title:'Play from here'}), s = el('input', {type:'number', step:.05, min:0, value:a}), e = el('input', {type:'number', step:.05, min:0, value:b})
+  const go = el('button', {textContent:clock(clips[n].s + a), title:n < 0 ? 'Play from here, or drag down the times to choose a part' : 'Play from here'}), s = el('input', {type:'number', step:.05, min:0, value:a}), e = el('input', {type:'number', step:.05, min:0, value:b})
   const t = el('input', {value:text}), add = el('button', {textContent:'+', title:'Add a caption after this'}), del = el('button', {textContent:'×', title:'Delete this caption'})
   s.ariaLabel = 'Start, seconds'; e.ariaLabel = 'End, seconds'; t.ariaLabel = 'Caption'
-  go.onclick = () => { source.currentTime = clips[n].s + +s.value; source.play() }
-  add.onclick = () => { const r = row([+e.value, +(+e.value + .5).toFixed(2), '']); d.after(r); r.children[3].focus() }
+  t.dataset.was = text
+  t.onkeydown = ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); if (ev.shiftKey) return hear(d); offer(t); next(d) }
+  t.onchange = () => offer(t)
+  go.onclick = () => { if (dragged) return; until = 0; source.currentTime = clips[n].s + +s.value; source.play() }
+  add.onclick = () => { $('times').checked = true; $('main').classList.add('times'); const r = row([+e.value, +(+e.value + .5).toFixed(2), '']); d.after(r); r.children[3].focus() }
   del.onclick = () => { d.remove(); changed() }
   d.append(go, s, e, t, add, del); d.oninput = changed
   for (const h of clips[n].hints || []) if (h.at >= a - .02 && h.at < b && text.includes(h.word)) {
@@ -260,14 +283,54 @@ function row([a, b, text]) {
   }
   return d
 }
+
+// ---- checking the words: from one unsure word to the next, and a fix made once goes everywhere
+let checked = null        // the caption that was checked last
+function hear(d) { source.currentTime = clips[n].s + Math.max(0, +d.children[1].value - .8); until = +d.children[2].value + .4; source.play() }
+const unsure = () => [...document.querySelectorAll('.row.unsure')]
+function next(from) {
+  const all = unsure(), after = from ? +from.children[1].value : source.currentTime - clips[n].s - .01
+  const d = all.find(r => +r.children[1].value > after) || all[0]; if (!d) return
+  checked = d; $('unsure').textContent = `${all.indexOf(d) + 1} of ${all.length}.`; d.scrollIntoView({block:'center'}); d.children[3].focus(); hear(d)
+}
+$('next').onclick = () => next(checked)
+function counted() { const k = unsure().length; $('next').disabled = !k; $('unsure').textContent = k ? `${k} to check.` : 'No unsure words here.' }
+const bare = w => w.replace(/^[.,?!…"]+|[.,?!…"]+$/g, ''), split = s => s.trim().split(/\s+/).filter(Boolean)
+function offer(t) {        // the user changed a few words: the same mistake may be elsewhere
+  const was = split(t.dataset.was), now = split(t.value), d = t.closest('.row'); t.dataset.was = t.value
+  if (d.classList.contains('unsure') && !(clips[n].hints || []).some(h => h.at >= +d.children[1].value - .02 && h.at < +d.children[2].value && t.value.includes(h.word))) d.classList.remove('unsure')
+  while (was.length && now.length && bare(was[0]) === bare(now[0])) { was.shift(); now.shift() }
+  while (was.length && now.length && bare(was.at(-1)) === bare(now.at(-1))) { was.pop(); now.pop() }
+  const wrong = was.map(bare).join(' '), right = now.map(bare).join(' '); if (!wrong || !right || was.length > 3 || right.length > 60) return
+  const old = wrong.toLowerCase().split(' '), times = [clips[-1], ...clips].flatMap(c => c.captions).filter(x => { const w = split(x[2]).map(s => bare(s).toLowerCase()); return w.some((_, i) => old.every((o, j) => w[i + j] === o)) }).length        // the shorts have captions of their own
+  const line = el('div'), use = (textContent, always) => el('button', {textContent, onclick:() => fix(wrong, right, always, line)})
+  line.dataset.wrong = wrong; for (const x of $('fixes').children) if (x.dataset.wrong === wrong) x.remove()
+  line.append(el('span', {textContent:`${wrong} → ${right}`}))
+  if (times) line.append(use(`Change ${times} more caption${times > 1 ? "s" : ""} in this video and its shorts`, false))
+  line.append(use(times ? 'And in every new video' : 'Do this in every new video', true), el('button', {textContent:'No', onclick:() => line.remove()})); $('fixes').append(line)
+}
+async function fix(wrong, right, always, line) {
+  await settle(); const where = name, at = source.currentTime, top = $('captions').scrollTop, last = checked
+  try {
+    await api(`project/${encodeURIComponent(where)}/fix`, {wrong, right, always}); line.remove(); if (always) kept(); if (where !== name) return
+    take(await api('project/' + encodeURIComponent(where))); show(n); source.currentTime = at; $('captions').scrollTop = top; checked = last; state('Changed')
+  } catch (e) { state(e.message, true) }
+}
+async function kept() {
+  const all = Object.entries(await api('fixes')); $('kept').hidden = !all.length
+  $('kept').lastElementChild.replaceChildren(...all.map(([wrong, right]) => { const s = el('span', {textContent:`${wrong} → ${right}`})
+    s.append(el('button', {textContent:'×', title:'Forget this', onclick:async () => { await api('fixes/forget', {wrong}); kept() }})); return s }))
+}
+kept()
 function show(i) {
-  n = i; const c = clips[i]; $('main').classList.toggle('long', !!c.whole); $('view').width = c.whole ? 960 : 540; $('view').height = c.whole ? 540 : 960; source.pause(); source.currentTime = c.s; table(c.lift)
+  until = 0; checked = null
+  const back = clips[i].whole; n = i; const c = clips[i]; $('main').classList.toggle('long', !!c.whole); $('view').width = c.whole ? 960 : 540; $('view').height = c.whole ? 540 : 960; source.pause(); if (!back) source.currentTime = c.s; table(c.lift)
   $('seek').max = length(c); $('start').value = 0; $('end').value = +length(c).toFixed(2)
   $('name').value = c.title || ''; $('layout').value = c.layout === 'square' ? 'auto' : c.layout; $('brighten').checked = c.brighten; $('mask').checked = c.mask
   if (c.ended) ending.src = `/shorts/end/${encodeURIComponent(name)}/${i + 1}?${c.ended.at}`
   $('card').checked = c.card; $('cardRow').hidden = !c.ended
   $('cut').checked = c.cut; $('cutRow').hidden = !c.menus?.length
-  $('captions').replaceChildren(...(c.captions.length ? c.captions : [[0, 1, '']]).map(row)); list()
+  $('captions').replaceChildren(...(c.captions.length ? c.captions : [[0, 1, '']]).map(row)); counted(); list(); pick(part)
 }
 const DULL = 'what no how god wait please yes help lets omg wow'.split(' ')
 function reasons(why) {         // why this one was picked, in a few words
@@ -276,25 +339,78 @@ function reasons(why) {         // why this one was picked, in a few words
   return [why.loud >= 1.25 && 'loud', why.talking >= .9 && 'nonstop talking', said.length && 'mentions ' + said.join(', ')].filter(Boolean).join(', ')
 }
 function list() {
-  const at = $('clips').scrollTop, top = Math.max(...clips.map(c => c.score || 0)), order = clips.map((_, i) => i)
+  const at = $('clips').scrollLeft, top = Math.max(...clips.map(c => c.score || 0)), order = clips.map((_, i) => i)
   if ($('sort').value === 'time') order.sort((a, b) => clips[a].s - clips[b].s)
-  order.unshift(-1)
-  $('clips').replaceChildren(...order.map(i => {
-    const c = clips[i], d = el('div', {className:'clip' + (i === n ? ' on' : '')}), tick = el('input', {type:'checkbox', checked:ticked.has(i + 1), ariaLabel:`Export ${c.title}`}), file = i < 0 ? 'long.mp4' : `${i + 1}.mp4`
+  const hidden = clips.filter(c => c.dropped).length; $('dropped').hidden = !hidden; $('dropped').textContent = showDropped ? 'Hide dropped' : `Show ${hidden} dropped`
+  const shown = [-1, ...order.filter(i => showDropped || !clips[i].dropped)]
+  document.querySelectorAll('#line button').forEach(b => b.remove())
+  $('line').prepend(...order.filter(i => !clips[i].dropped).map(i => { const c = clips[i], b = el('button', {className:(c.yours ? 'yours' : '') + (i === n ? ' on' : ''), title:c.title, ariaLabel:`Open ${c.title}`, onclick:e => { if (!e.detail) go(i) }})
+    b.dataset.i = i; b.style.left = c.s / clips[-1].e * 100 + '%'; b.style.width = length(c) / clips[-1].e * 100 + '%'; return b }))
+  $('clips').replaceChildren(...shown.map(i => {
+    const c = clips[i], d = el('div', {className:'clip' + (i === n ? ' on' : '') + (c.whole ? ' video' : '') + (c.dropped ? ' dropped' : '')}), acts = el('div', {className:'acts'}), tick = el('input', {type:'checkbox', checked:ticked.has(i + 1), ariaLabel:`Export ${c.title}`}), file = i < 0 ? 'long.mp4' : `${i + 1}.mp4`
     tick.onchange = () => { tick.checked ? ticked.add(i + 1) : ticked.delete(i + 1); count() }
-    const b = el('button', {onclick:async () => { await settle(); state(''); show(i) }}), info = el('span'), facts = el('small'), kind = c.why?.ending; b.ariaCurrent = i === n
+    const b = el('button', {className:'open', onclick:() => go(i)}), info = el('span'), facts = el('small'), kind = c.why?.ending; b.ariaCurrent = i === n
     if (kind) facts.append(el('span', {className:kind, textContent:kind === 'death' ? 'Death' : 'Extraction'}), ', ')
+    if (!c.whole) facts.append(c.yours ? 'Yours, ' : 'Recommended, ')
     facts.append(c.whole ? `${clock(c.e)} long, exports with a subtitle file` : `${Math.round(left(c))} seconds, from ${clock(c.s)}`)
     info.append(el('b', {textContent:c.title || c.text.slice(0, 42) + '…'}), facts)
     if (c.score) { const bar = el('div', {className:'strength', title:'How strong the clip looks next to the best one'}), fill = el('i'); fill.style.width = c.score / top * 100 + '%'; bar.append(fill); info.append(bar) }
     const why = c.why && reasons(c.why); if (why) info.append(el('small', {textContent:why[0].toUpperCase() + why.slice(1)}))
     if (i + 1 in done) info.append(el('small', {className:done[i + 1] ? 'done' : '', textContent:done[i + 1] ? `Exported as ${file}` : 'Changed since export'}))
     b.append(el('img', {src:`/shorts/thumb/${encodeURIComponent(name)}/${i + 1}?${[c.s, c.e, c.layout, c.brighten, L?.look]}`, alt:'', loading:'lazy'}), info)
-    d.append(tick, b)
-    if (i + 1 in done) d.append(el('button', {className:'watch', textContent:'Watch', title:`Open ${file}`, onclick:() => api(`open/${encodeURIComponent(name)}/${i + 1}`, {}).catch(e => say(e.message, true))}))
+    d.append(tick, b, acts)
+    if (!c.whole) acts.append(el('button', {className:'small', textContent:c.dropped ? 'Keep' : 'Drop', onclick:() => drop(i, !c.dropped)}))
+    if (i + 1 in done) acts.append(el('button', {className:'small', textContent:'Watch', title:`Open ${file}`, onclick:() => api(`open/${encodeURIComponent(name)}/${i + 1}`, {}).catch(e => say(e.message, true))}))
     return d
-  })); $('clips').scrollTop = at; count()
+  })); $('clips').scrollLeft = at; count()
 }
+async function go(i) { await settle(); state(''); show(i) }
+let showDropped = false
+$('dropped').onclick = () => { showDropped = !showDropped; list() }
+$('back').onclick = () => go(-1)
+async function drop(i, dropped) {
+  await settle()
+  try { await api(`project/${encodeURIComponent(name)}/drop`, {n:i + 1, dropped}) } catch (e) { return state(e.message, true) }
+  clips[i].dropped = dropped; ticked.delete(i + 1); if (dropped && i === n) show(-1); else list()
+}
+
+// ---- a short from any part: dragged on the timeline, or down the times of the subtitles
+let part = null, dragged = false        // part: [from, to] in seconds of the video
+function pick(p) {
+  part = p; const all = clips[-1].e, long = p ? p[1] - p[0] : 0, ok = long >= 3 && long <= 180
+  $('chosenPart').hidden = $('unpick').hidden = !p; $('make').hidden = !ok
+  if (p) { $('chosenPart').style.left = p[0] / all * 100 + '%'; $('chosenPart').style.width = long / all * 100 + '%' }
+  $('partText').textContent = !p ? 'Drag across the bar above, or down the times of the subtitles, to make a short of your own.' : `${clock(p[0])} to ${clock(p[1])}, ${Math.round(long)} seconds.` + (ok ? '' : ' A short is 3 to 180 seconds long.')
+  if (n < 0) for (const r of document.querySelectorAll('.row')) r.classList.toggle('picked', !!p && +r.children[1].value < p[1] - .01 && +r.children[2].value > p[0] + .01)
+}
+const fit = ([a, b]) => { const all = clips[-1].captions, x = all.find(c => c[0] < a && a < c[1]), y = all.find(c => c[0] < b && b < c[1]); return [x ? x[0] : a, y ? y[1] : b] }        // no caption cut in two
+$('unpick').onclick = () => pick(null)
+$('line').onpointerdown = e => {
+  if (e.button || !clips[-1]) return
+  const box = $('line').getBoundingClientRect(), all = clips[-1].e, when = x => Math.min(1, Math.max(0, (x - box.left) / box.width)) * all, from = e.clientX, i = e.target.dataset.i; let moved = false
+  $('line').setPointerCapture(e.pointerId)
+  $('line').onpointermove = m => { if (moved ||= Math.abs(m.clientX - from) > 4) pick([when(from), when(m.clientX)].sort((a, b) => a - b)) }
+  $('line').onpointerup = $('line').onpointercancel = async u => {
+    $('line').onpointermove = $('line').onpointerup = $('line').onpointercancel = null
+    if (moved) return pick(fit(part))
+    if (i) return go(+i)
+    if (n >= 0) await go(-1); until = 0; source.currentTime = when(u.clientX)
+  }
+}
+$('captions').onpointerdown = e => {
+  dragged = false; const first = e.target.closest('.row'); if (n >= 0 || e.button || !first || e.target !== first.children[0]) return
+  const move = m => { const r = document.elementFromPoint(m.clientX, m.clientY)?.closest('.row'); if (!r || r === first && !dragged) return
+    dragged = true; const v = [first, r].flatMap(x => [+x.children[1].value, +x.children[2].value]); pick([Math.min(...v), Math.max(...v)]) }
+  addEventListener('pointermove', move); addEventListener('pointerup', () => { removeEventListener('pointermove', move); setTimeout(() => dragged = false) }, {once:true})
+}
+$('make').onclick = async () => {
+  await settle(); const where = name, [start, end] = part; $('make').disabled = true; $('partText').textContent = 'Making the short…'
+  try {
+    const got = await api(`project/${encodeURIComponent(where)}/short`, {start, end}); if (where !== name) return
+    clips.push(got); part = null; show(clips.length - 1); $('clips').querySelector('.on').scrollIntoView({block:'nearest', inline:'nearest'})
+  } catch (e) { pick(part); say(e.message, true) } finally { $('make').disabled = false }
+}
+$('times').onchange = () => $('main').classList.toggle('times', $('times').checked)
 function count() { $('export').textContent = ticked.size ? `Export ${ticked.size} video${ticked.size > 1 ? 's' : ''}` : 'Export ticked videos'; $('export').disabled = !ticked.size }
 for (const id of ['layout', 'brighten', 'mask', 'card', 'cut']) $(id).oninput = changed
 for (const id of ['start', 'end']) { $(id).onchange = save; $(id + 'Here').onclick = () => { $(id).value = (source.currentTime - clips[n].s).toFixed(1); save() } }
@@ -305,12 +421,13 @@ $('export').onclick = async () => { await settle()
   try { await api('export/' + encodeURIComponent(name), {clips:[...ticked].sort((a, b) => a - b)}); watch() } catch (e) { say(e.message, true) } }
 
 // ---- videos and long jobs
+function take(got) { clips = got.clips; clips[-1] = whole(got.whole); words = got.words; done = got.exported }
 async function open(p) {
-  const got = await api('project/' + encodeURIComponent(p)); name = p; clips = got.clips; clips[-1] = whole(got.whole); words = got.words; done = got.exported; ticked.clear()
+  const got = await api('project/' + encodeURIComponent(p)); name = p; take(got); ticked.clear(); $('fixes').replaceChildren()
   $('where').textContent = 'Saved in ' + got.folder; source.src = '/shorts/source/' + encodeURIComponent(p)
-  source.onloadedmetadata = () => show(clips.length ? 0 : -1)
+  part = null; source.onloadedmetadata = () => show(-1)
 }
-const whole = c => ({...c, whole:true, title:'The whole video, with subtitles'})        // kept as clips[-1], so that it can be shown, edited and exported like a clip. The server calls it 0
+const whole = c => ({...c, whole:true, title:'The video, with subtitles'})        // kept as clips[-1], so that it can be shown, edited and exported like a clip. The server calls it 0
 $('folder').onclick = () => api(`open/${encodeURIComponent(name)}/folder`, {})
 source.onerror = () => state('The browser cannot play this video. Is the file still there?', true)
 async function refresh(want, onlyList) {
