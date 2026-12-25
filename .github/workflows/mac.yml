@@ -2,8 +2,6 @@
 name: Mac
 on:
   workflow_dispatch:
-  push:                   # TEMPORARY, while this is being tested
-    branches: [mac]
 permissions:
   contents: read
 jobs:
