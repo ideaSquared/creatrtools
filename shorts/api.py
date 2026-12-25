@@ -4,7 +4,7 @@ from pathlib import Path
 
 import jobs
 import paths
-from shorts import claude_pick, downloads, engine, fixes, look, pack
+from shorts import claude_pick, downloads, engine, fixes, look, pack, styles
 
 QUEUE = paths.ROOT / 'render-queue.txt'             # optional, not in Git: the path of a script that shares this computer's renders
 edits = threading.Lock()                # one change to clips.json at a time
@@ -109,7 +109,7 @@ def get(page, parts):
     elif parts == ['api', 'layout']:
         page.reply(dict(hud=look.HUD, hudBottom=look.HUD_BOTTOM, hudArea=look.HUD_AREA, gameTop=engine.GAME_TOP, game=engine.GAME, hudTop=engine.HUD_TOP,
                         hudGame=engine.HUD_GAME, squareTop=engine.SQUARE_TOP, cardTime=engine.CARD_TIME, cardMargin=engine.CARD_MARGIN,
-                        swears=engine.SWEARS.pattern, look=engine.LOOK))
+                        swears=engine.SWEARS.pattern, look=engine.LOOK, fonts=styles.FONTS, style=styles.load(), plain=styles.DEFAULT))
     elif len(parts) == 3 and parts[0] == 'thumb':
         folder, clip = clip_of(*parts[1:])
         with drawing:
@@ -213,6 +213,9 @@ def post(page, parts, data):
             project = engine.load(folder)
             project['clips'][int(data['n']) - 1]['dropped'] = bool(data['dropped'])
             engine.save(folder, project)
+        page.reply({})
+    elif parts == ['api', 'style']:
+        styles.save(styles.checked(data))
         page.reply({})
     elif len(parts) == 4 and parts[:2] == ['api', 'project'] and parts[3] == '0':
         with edits:

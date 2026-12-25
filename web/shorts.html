@@ -58,6 +58,9 @@ canvas { width:100%; flex:1; min-height:0; object-fit:contain; display:block; cu
 .times .hint { grid-column:4 } .hint { grid-column:2; justify-self:start; font-size:13px; padding:2px 8px!important }
 .check { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-bottom:8px } #fixes > div { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; background:var(--raised); border-radius:8px; padding:6px 10px; margin-bottom:6px }
 #fixes button { background:var(--line); padding:3px 10px } #kept span { display:inline-flex; gap:6px; align-items:center; margin:6px 10px 0 0 } #kept button { padding:0 8px }
+#sample { width:100%; height:auto; border-radius:10px; cursor:default; margin-top:8px } #empty:has(#style) { max-width:44rem } #styleFirst { text-align:left; margin-bottom:24px } #setup { width:min(760px,94vw) } #empty #style button { font-size:15px; padding:6px 14px } #empty #style #fonts button { font-size:20px } #fonts,.colours { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0 }
+#fonts { gap:8px } #fonts button { font-size:20px; font-weight:400; line-height:1.3; padding:6px 14px } #fonts button[aria-checked=true] { background:var(--primary)!important; color:var(--primary-contrast) }
+input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vertical-align:middle; cursor:pointer }
 .row.gone > * { opacity:.45 } .row.now { background:var(--line) } .row button { padding:0 } .row.now > button:first-child { color:var(--text) }
 @media (max-width:1100px) { html,body { height:auto } main { display:block } #stage,.long #stage { width:auto } canvas { height:50vh; flex:none } #captions { max-height:60vh } #job { margin:0 } }
 </style>
@@ -74,6 +77,7 @@ canvas { width:100%; flex:1; min-height:0; object-fit:contain; display:block; cu
 </header>
 <section id="empty"><h2>Upload your first video</h2>
   <p>You get it back with subtitles, and with the best moments picked out as shorts. It all happens on this computer.</p>
+  <div id="styleFirst"></div>
   <button class="main" data-pick="video">Choose a video</button></section>
 
 <dialog id="new" aria-labelledby="newTitle"><form>
@@ -99,6 +103,14 @@ canvas { width:100%; flex:1; min-height:0; object-fit:contain; display:block; cu
   <div class="buttons"><button type="button" class="close">Cancel</button><button class="main">Make the shorts</button></div></form></dialog>
 
 <dialog id="setup" aria-labelledby="setupTitle"><h2 id="setupTitle">Settings</h2>
+  <div id="styleHome"><div id="style"><h3>Caption style</h3><canvas id="sample" width="1000" height="250" aria-label="How the captions look"></canvas>
+    <div id="fonts" role="radiogroup" aria-label="Font"></div>
+    <div class="colours"><label>Size <select id="size"><option value="0.85">Small</option><option value="1">Normal</option><option value="1.15">Large</option></select></label>
+      <label><input id="textColour" type="color">Letters</label><label><input id="outlineColour" type="color">Outline</label>
+      <label><input id="wordColour" type="color">Word being said, in shorts</label><label><input id="shoutColour" type="color">Shouts, in whole videos</label>
+      <button type="button" id="plain">Back to normal</button></div>
+    <p id="styleError" class="error" role="alert"></p></div>
+  <p><small>For every video and short you export from now on. What you exported already stays as it is.</small></p></div>
   <h3>Where things are kept</h3><p><b id="kept-in"></b><br><small>Projects, exports and downloads. The videos you upload stay where they are.</small></p>
   <button id="move" data-pick="folder">Move to another folder</button>
   <div id="nvidiaBox" hidden><h3>Speed</h3><p><small>You have an Nvidia card. It can write the subtitles much faster.</small></p><button id="nvidia">Download its library (0.6 GB, once)</button></div>
@@ -135,7 +147,8 @@ canvas { width:100%; flex:1; min-height:0; object-fit:contain; display:block; cu
     <button id="export" class="main">Export ticked videos</button></div>
   <div id="clips"></div></section>
 <script>
-const $ = id => document.getElementById(id), source = $('source'), ctx = $('view').getContext('2d')
+const $ = id => document.getElementById(id), source = $('source')
+let ctx = $('view').getContext('2d')
 const tiny = el('canvas', {width:54, height:96}), small = tiny.getContext('2d')
 let name = '', words = [], clips = [], done = {}, n = 0, ticked = new Set(), restyled = false, L, swears, timer = 0, saving = Promise.resolve()
 function el(tag, props) { return Object.assign(document.createElement(tag), props) }
@@ -202,15 +215,24 @@ function mark(c, t) {        // the caption being said, a few times a second: a 
     r.classList.toggle('now', now); r.classList.toggle('gone', !!gone(c, +r.children[1].value))
   }
 }
+const lettering = size => { const f = L.fonts[style.font], px = size * f.much * style.size; ctx.font = `${px}px "caption ${style.font}"`; ctx.lineJoin = 'round'; return [px * f.line, px * f.line * f.low] }        // a line's height, and how much of it is below the letters
+const wide = s => ctx.measureText(s).width
+function wrap(text, room) {        // as ffmpeg does it: full lines first, then evened out
+  const rows = [[]], gap = (a, b) => Math.abs(wide(a.join(' ')) - wide(b.join(' ')))
+  for (const w of text.split(' ')) { const r = rows.at(-1); if (r.length && wide([...r, w].join(' ')) > room) rows.push([w]); else r.push(w) }
+  for (let again = true; again;) { again = false
+    for (let i = 0; i < rows.length - 1; i++) { const a = rows[i], b = rows[i + 1]; if (a.length > 1 && gap(a.slice(0, -1), [a.at(-1), ...b]) < gap(a, b)) { b.unshift(a.pop()); again = true } } }
+  return rows.map(r => r.join(' '))
+}
+const on = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return r * .299 + g * .587 + b * .114 > 120 ? '#0c0e08' : '#ffffff' }        // the same as on() in styles.py
 function subtitle(c, t) {        // the same as LONG_STYLE in engine.py. A caption with ! is a shout: bigger, in capitals
   const now = c.captions.find(([a, b]) => a <= t && t < b); if (!now) return
-  const loud = now[2].includes('!'), size = loud ? 124 : 78, wide = s => ctx.measureText(s).width; ctx.font = `700 ${size / 1.2}px Bahnschrift`; ctx.lineJoin = 'round'
+  const loud = now[2].includes('!'), [size, low] = lettering(loud ? 103 : 65); ctx.textAlign = 'left'
   let text = c.mask ? now[2].replace(swears, m => m[0] + '*'.repeat(m.length - 2) + m.at(-1)) : now[2]; if (loud) text = text.toUpperCase()
-  let lines = [text]
-  if (wide(text) > (loud ? 1600 : 1400)) { const w = text.split(' '), ways = w.slice(1).map((_, i) => [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')]); if (ways.length) lines = ways.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0] }
+  const lines = wrap(text, loud ? 1600 : 1400)
   const pop = Math.min(1, .75 + (t - now[0]) / .08 * .25); ctx.translate(960, 1020); ctx.scale(pop, pop)
-  lines.forEach((s, i) => { const y = -size * (lines.length - 1 - i) - size * .172, x = -wide(s) / 2
-    ctx.strokeStyle = '#060807'; ctx.lineWidth = loud ? 18 : 12; ctx.strokeText(s, x, y); ctx.fillStyle = loud ? '#ffd83c' : '#eceee8'; ctx.fillText(s, x, y) })
+  lines.forEach((s, i) => { const y = -size * (lines.length - 1 - i) - low, x = -wide(s) / 2
+    ctx.strokeStyle = style.outline; ctx.lineWidth = loud ? 18 : 12; ctx.strokeText(s, x, y); ctx.fillStyle = loud ? style.shout : style.text; ctx.fillText(s, x, y) })
 }
 function spoken([a, b, text], start) {        // the same as spoken() in shorts.py
   const sizes = text.split(' ').map(w => w.length + 1), all = sizes.reduce((x, y) => x + y)
@@ -222,21 +244,15 @@ function caption(c, t) {
   let text = now[2].trim().replace(/\s+/g, ' '); if (!text) return
   const at = spoken([now[0], now[1], text], c.s).filter(x => x <= t).length - 1
   if (c.mask) text = text.replace(swears, m => m[0] + '*'.repeat(m.length - 2) + m.at(-1))
-  const size = 116, px = size / 1.2        // the subtitle file's size counts the whole line's height
-  ctx.font = `700 ${px}px Bahnschrift`; ctx.textAlign = 'left'; ctx.lineJoin = 'round'
-  let lines = [text.toUpperCase()]; const wide = s => ctx.measureText(s).width
-  if (wide(lines[0]) > 780) {
-    const w = lines[0].split(' '), ways = w.slice(1).map((_, i) => [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')])
-    if (ways.length) lines = ways.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0]
-  }
+  const [size, under] = lettering(97), lines = wrap(text.toUpperCase(), 780); ctx.textAlign = 'left'
   const end = c.ended && c.card && c.ended.at >= c.s && c.ended.at < c.e - .5 ? c.ended.at - c.s : Infinity
   const bottom = 1920 - (now[0] < end + L.cardTime && now[1] > end ? L.cardMargin : c.layout === 'fill' ? 560 : 400)
   let count = 0
-  lines.forEach((s, i) => { const low = bottom - size * (lines.length - 1 - i), y = low - size * .172, left = 510 - wide(s) / 2
-    ctx.strokeStyle = '#060807'; ctx.lineWidth = 16; ctx.strokeText(s, left, y); ctx.fillStyle = '#eceee8'; ctx.fillText(s, left, y)
+  lines.forEach((s, i) => { const low = bottom - size * (lines.length - 1 - i), y = low - under, left = 510 - wide(s) / 2
+    ctx.strokeStyle = style.outline; ctx.lineWidth = 16; ctx.strokeText(s, left, y); ctx.fillStyle = style.text; ctx.fillText(s, left, y)
     const said = s.split(' '), j = at - count; count += said.length
     if (j >= 0 && j < said.length) { const x = left + wide(said.slice(0, j).join(' ') + (j ? ' ' : ''))
-      ctx.fillStyle = '#7aa100'; ctx.fillRect(x - 10, low - size - 10, wide(said[j]) + 20, size + 20); ctx.fillStyle = '#0c0e08'; ctx.fillText(said[j], x, y) } })
+      ctx.fillStyle = style.word; ctx.fillRect(x - 10, low - size - 10, wide(said[j]) + 20, size + 20); ctx.fillStyle = on(style.word); ctx.fillText(said[j], x, y) } })
 }
 // About what SOUND in engine.py does to an export, so that shouts and gunfire do not blast here either
 let sound, voice, bleep
@@ -286,6 +302,22 @@ function save() {
   }).catch(() => {})
 }
 const settle = () => timer ? save() : saving
+
+// ---- the creator's caption style, for everything they export. Chosen on the first screen, and changed in the settings
+let style, styling = 0
+const COLOURS = ['text', 'outline', 'word', 'shout']
+function showStyle() {
+  for (const k of COLOURS) $(k + 'Colour').value = style[k]; $('size').value = style.size
+  for (const b of $('fonts').children) b.ariaChecked = b.dataset.font === style.font
+  const main = ctx, at = 1e9, say = (draw, text, x, y) => { ctx.setTransform(.5, 0, 0, .5, x, y); draw({s:at, e:9, captions:[[0, 1, text]]}, .3) }        // no word is said that late, so the times are shared out
+  ctx = $('sample').getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#55606a'; ctx.fillRect(0, 0, 1000, 250)
+  say(caption, 'that was actually insane', -5, -560); say(subtitle, 'a normal line', 270, -290); say(subtitle, 'oh my god!', 270, -390); ctx = main
+}
+function restyle(to) { style = {...style, ...to}; showStyle(); clearTimeout(styling); styling = setTimeout(saveStyle, 400) }
+async function saveStyle() { clearTimeout(styling); styling = 0; $('styleError').textContent = ''; try { await api('style', style) } catch (e) { $('styleError').textContent = 'Not saved: ' + e.message } }
+for (const k of COLOURS) $(k + 'Colour').oninput = e => restyle({[k]:e.target.value})
+$('size').onchange = e => restyle({size:+e.target.value})
+$('plain').onclick = () => restyle(L.plain)
 function row([a, b, text]) {
   const d = el('div', {className:'row'})
   const go = el('button', {textContent:clock(clips[n].s + a), title:n < 0 ? 'Play from here, or drag down the times to choose a part' : 'Play from here'}), s = el('input', {type:'number', step:.05, min:0, value:a}), e = el('input', {type:'number', step:.05, min:0, value:b})
@@ -454,7 +486,7 @@ $('folder').onclick = () => api(`open/${encodeURIComponent(name)}/folder`, {})
 source.onerror = () => state('The browser cannot play this video. Is the file still there?', true)
 async function refresh(want, onlyList) {
   const all = await api('projects'); $('project').replaceChildren(...all.map(p => el('option', {value:p, textContent:p})))
-  document.body.classList.toggle('empty', !all.length); if (!all.length) return
+  document.body.classList.toggle('empty', !all.length); $(all.length ? 'styleHome' : 'styleFirst').prepend($('style')); if (!all.length) return
   $('project').value = all.includes(want) ? want : all[0]; if (!onlyList) await open($('project').value)
 }
 $('project').onchange = async e => { const p = e.target.value; await settle(); open(p) }
@@ -516,18 +548,22 @@ function chosen() {
 function keyBox() { const on = $('picker').value === 'key'; $('credits').hidden = !on; $('keyBox').hidden = !on || can.claude; $('key').required = on && !can.claude }
 $('picker').onchange = keyBox
 $('new').firstElementChild.onsubmit = async e => { e.preventDefault(); await settle()
-  const picker = $('picker').value, left = []; $('add').disabled = true
+  const picker = $('picker').value, left = []; $('add').disabled = true; if (styling) await saveStyle()
   try { if (picker === 'key' && !can.claude) { await api('claude-key', {key:$('key').value}); $('key').value = ''; await setup() } } catch (x) { $('add').disabled = false; return $('newError').textContent = x.message }
   for (const f of files) try { await api('make', {video:f.path, picker, pack:document.querySelector('[name=pack]:checked').value, count:+$('count').value, redo:!!f.redo, faster:!$('speech').hidden && !!$('faster').value}) }
     catch (x) { f.error = x.message; left.push(f) }
   files = left; chosen(); if (!left.length) $('new').close()
   watch() }
-addEventListener('beforeunload', e => { if (timer) { save(); e.preventDefault() } })
+addEventListener('beforeunload', e => { if (timer || styling) { if (timer) save(); if (styling) saveStyle(); e.preventDefault() } })
 api('packs').then(all => $('packs').append(...all.map((p, i) => { const l = el('label'); l.append(el('input', {type:'radio', name:'pack', value:p.id, checked:!i}), el('b', {textContent:p.name}), el('small', {textContent:p.about})); return l })))
-api('layout').then(x => { L = x; swears = RegExp(x.swears, 'gi')
+api('layout').then(x => { L = x; style = x.style; swears = RegExp(x.swears, 'gi')
   x.hud.forEach((p, i) => document.querySelector('defs').insertAdjacentHTML('beforeend', `<filter id="hud${i}" color-interpolation-filters="sRGB"><feComponentTransfer>${
     ['R', 'G', 'B'].map(k => `<feFunc${k} type="linear" slope="${p[9]}" intercept="${-p[8] * p[9] / 255}"/>`).join('')}</feComponentTransfer></filter>`))
-  document.fonts.load('700 90px Bahnschrift'); draw() })
+  for (const [id, f] of Object.entries(x.fonts)) {
+    const face = new FontFace('caption ' + id, `url(/web/captions/${f.file})`); document.fonts.add(face); face.load().then(showStyle)
+    const b = el('button', {textContent:f.name, onclick:() => restyle({font:id})}); b.role = 'radio'; b.dataset.font = id; b.style.fontFamily = `"caption ${id}"`; $('fonts').append(b)
+  }
+  showStyle(); draw() })
 setup()
 refresh().then(watch)
 </script>
