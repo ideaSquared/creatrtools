@@ -1,4 +1,4 @@
-import sys, unittest
+import json, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -24,9 +24,43 @@ class Edits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.cleaned(dict(EDIT, **bad), CLIP)
 
+    def test_videos_that_cannot_work_are_refused_with_a_reason(self):
+        def streams(wide, high, sound=True, turned=0):
+            picture = dict(codec_type='video', width=wide, height=high, side_data_list=[dict(rotation=turned)])
+            return mock.Mock(stdout=json.dumps(dict(streams=[picture] + [dict(codec_type='audio')] * sound)))
+        for found, reason in ((streams(1920, 1080, sound=False), 'no sound'), (streams(608, 1080), 'upright'), (streams(1920, 1080, turned=-90), 'upright'),
+                              (mock.Mock(stdout='{}'), 'could not be read')):
+            with mock.patch.object(shorts.quiet, 'run', return_value=found), self.assertRaisesRegex(ValueError, reason):
+                shorts.check('a.mp4')
+        with mock.patch.object(shorts.quiet, 'run', return_value=streams(1920, 1080)):
+            shorts.check('a.mkv')
+
     def test_only_listed_videos_open(self):
         with self.assertRaises(LookupError):
             app.folder_of('../tests')
+
+
+class Bleeps(unittest.TestCase):
+    def test_swearing_is_bleeped_where_it_is_said(self):
+        words = [dict(w=w, s=11 + i, e=11.8 + i) for i, w in enumerate((' oh', ' fuck', ' no'))]
+        clip = dict(CLIP, captions=[[1, 3.8, 'oh fuck no'], [5, 6, 'fine']])
+        self.assertEqual(shorts.bleeps(clip, words), [[1.94, 3.06]])
+        self.assertIn("between(t,1.94,3.06)", shorts.bleeped(clip, words))
+        for clean in (dict(clip, mask=False), dict(clip, captions=[[1, 3.8, 'oh duck no']])):
+            self.assertEqual(shorts.bleeps(clean, words), [])
+
+
+class Whole(unittest.TestCase):
+    def test_subtitles_come_from_the_transcript_until_they_are_edited(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            (folder / 'words.json').write_text(json.dumps(dict(words=[dict(w=' hi', s=1, e=1.5)])))
+            (folder / 'analysis.json').write_text(json.dumps(dict(levels=[0] * 20)))
+            fresh = shorts.whole(folder, dict(clips=[]))
+            self.assertEqual((fresh['captions'], fresh['e'], fresh['mask']), ([[1, 1.7, 'hi']], 10, True))
+            edited = shorts.whole(folder, dict(whole=dict(captions=[], mask=False)))
+            self.assertEqual((edited['captions'], edited['mask']), ([], False))
+            self.assertNotEqual(shorts.whole_key(fresh), shorts.whole_key(edited))
 
 
 class Export(unittest.TestCase):

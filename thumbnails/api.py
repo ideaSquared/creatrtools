@@ -189,7 +189,7 @@ def post(page, parts, data):
         name = usable(re.sub(r'[^\w -]', ' ', name))
         if name in photos():
             raise ValueError('There is a photo with that name already')
-        jobs.start('thumbnails', name, lambda: add_photo(name, data)); page.reply(jobs.job)
+        jobs.start('thumbnails', name, lambda: add_photo(name, data)); page.reply({})
     elif what == 'eyes':
         if name not in photos():
             raise LookupError('No such photo')

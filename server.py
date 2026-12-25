@@ -1,16 +1,26 @@
 """The local server behind the window. Only this computer can reach it."""
-import json, mimetypes, re, subprocess
+import json, mimetypes, re, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
 import paths
+import quiet
 import shorts.api
 import thumbnails.api
 
 TOOLS = {'shorts': shorts.api, 'thumbnails': thumbnails.api}
 PAGES = {'': 'home.html', 'shorts': 'shorts.html', 'thumbnails': 'thumbnails.html'}
+KINDS = {'video': ('Videos', '*.mp4 *.mkv *.mov *.webm')}
 LARGEST = 60 << 20              # the biggest upload: a photo
+
+
+def choose(kind, several):
+    """Let the user choose files. This is for the browser. main.py puts the window's own in its place."""
+    ask = ('import json, sys, tkinter, tkinter.filedialog as d; t = tkinter.Tk(); t.withdraw(); t.attributes("-topmost", True); '
+           'f = (d.askopenfilenames if sys.argv[3] else d.askopenfilename)(parent=t, filetypes=[sys.argv[1:3]]); '
+           'print(json.dumps(list(f) if sys.argv[3] else [f] if f else []))')
+    return json.loads(quiet.run([sys.executable, '-c', ask, *KINDS[kind], 'several' if several else ''], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -70,6 +80,9 @@ class Handler(BaseHTTPRequestHandler):
         body, kind = self.rfile.read(size), self.headers.get('Content-Type')
         if kind not in ('application/json', 'application/octet-stream'):        # other sites cannot send these without permission
             raise ValueError('Send JSON or a file')
+        if parts == ['choose']:
+            data = json.loads(body)
+            return self.reply(choose(data['kind'], bool(data['several'])))
         if parts[0] not in TOOLS:
             raise LookupError('Not found')
         TOOLS[parts[0]].post(self, parts[1:], json.loads(body) if kind == 'application/json' else body)

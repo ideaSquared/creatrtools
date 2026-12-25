@@ -2,7 +2,7 @@
 
 An app for creators that runs on their own computer. It turns one long video into shorts and a thumbnail.
 
-- **Shorts** finds the best moments in a video, adds captions and makes them vertical.
+- **Shorts** takes your finished videos, puts them in a queue, and gives back each whole video with subtitles (`long.mp4`, and `long.srt` to upload beside the original) and its best moments as vertical shorts. You look first, and only what you tick is rendered. Swearing is bleeped and masked unless you turn that off.
 - **Thumbnails** cuts the subject out of a photo, adds props and words, and puts it in a picture from the video.
 
 It costs nothing to run. Claude can help choose clips, if the user wants it, in one of two ways:
@@ -43,7 +43,7 @@ It brings Python and ffmpeg along. On a PC with an Nvidia card, the Shorts page 
 | --- | --- |
 | `main.py` | Opens the window |
 | `server.py` | The local server behind it. Only this computer can reach it |
-| `jobs.py` | Runs one long job at a time |
+| `jobs.py` | The queue: one long job at a time. Closing the app forgets it |
 | `fetch.py`, `quiet.py` | Download a file once; run ffmpeg without a console window |
 | `paths.py` | Where the user's files go: `CreatrTools` in their home folder, or `CREATRTOOLS_DATA` |
 | `shorts/` | The Shorts tool. `engine.py` does the work, `api.py` serves the page, `downloads.py` gets the speech model, `packs/` holds what is special to a game |

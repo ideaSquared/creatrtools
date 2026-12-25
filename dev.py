@@ -26,7 +26,7 @@ def app():
 
     def watch():
         wait(before)
-        while jobs.job['running']:
+        while jobs.busy():
             time.sleep(0.5)
         os._exit(AGAIN)
     threading.Thread(target=watch, daemon=True).start()

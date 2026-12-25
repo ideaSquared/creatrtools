@@ -8,17 +8,13 @@ import shutil, sys, threading, webbrowser
 import server
 from shorts import engine
 
-KINDS = {'video': ('Videos (*.mp4;*.mov;*.webm)',)}
 
-
-class Bridge:
-    """What the pages can ask the window for."""
-
-    def pick(self, kind):
-        """Let the user choose a file. Returns its path, or ''."""
-        import webview
-        found = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN, file_types=KINDS[kind])
-        return found[0] if found else ''
+def choose(kind, several):
+    """Let the user choose files, in the window."""
+    import webview
+    name, endings = server.KINDS[kind]
+    found = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN, allow_multiple=several, file_types=(f"{name} ({endings.replace(' ', ';')})",))
+    return list(found or [])
 
 
 def export():
@@ -47,8 +43,9 @@ def main():
             pass
         return
     import webview
+    server.choose = choose
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    webview.create_window('CreatrTools', address, js_api=Bridge(), width=1480, height=940, min_size=(900, 640))
+    webview.create_window('CreatrTools', address, width=1480, height=940, min_size=(900, 640))
     webview.start()
 
 
