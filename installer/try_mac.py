@@ -65,6 +65,9 @@ def main():
     time.sleep(3)
     run('screencapture', '-x', BUILD / 'screen-done.png')
     assert made == video.with_suffix('.srt') and 'chocolate' in text.lower() and 'strawberries' in text.lower()
+    running = find('pgrep', '-fl', app.resolve() / 'Contents/MacOS/CreatrTools').splitlines()
+    print(*running, sep='\n')
+    assert len([x for x in running if 'resource_tracker' not in x]) == 1, 'The app was opened twice'
     ask('show', id=ask('queue')[0]['id'])
     time.sleep(3)
     run('screencapture', '-x', BUILD / 'screen-show.png')
