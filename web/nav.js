@@ -5,13 +5,12 @@
   for (const a of bar.querySelectorAll('a')) if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page')
   document.currentScript.replaceWith(bar)
 
-  // <button data-pick="video" data-into="path"> fills in the box called path. In a browser there is no window to ask, so it is hidden.
-  const ready = () => document.body.classList.add('windowed')
-  document.head.insertAdjacentHTML('beforeend', '<style>body:not(.windowed) [data-pick] { display:none }</style>')
-  if (window.pywebview?.api) ready(); else addEventListener('pywebviewready', ready)
+  // <button data-pick="video" data-into="path"> fills in the box called path. Without data-into, the button gets a "picked" event with one or more files.
   addEventListener('click', async e => {
     const b = e.target.closest?.('[data-pick]'); if (!b) return
-    const file = await pywebview.api.pick(b.dataset.pick), box = document.getElementById(b.dataset.into)
-    if (file) { box.value = file; box.dispatchEvent(new Event('change')) }
+    const box = document.getElementById(b.dataset.into); b.disabled = true
+    const r = await fetch('/choose', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:b.dataset.pick, several:!box})}).finally(() => { b.disabled = false })
+    const files = r.ok ? await r.json() : []; if (!files.length) return
+    if (box) { box.value = files[0]; box.dispatchEvent(new Event('change')) } else b.dispatchEvent(new CustomEvent('picked', {detail:files}))
   })
 }

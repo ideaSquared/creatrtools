@@ -6,6 +6,9 @@ import numpy as np
 STEP = 0.5          # seconds covered by each loudness value
 SHORTEST, LONGEST = 20, 60
 PAUSE = 0.8         # a silence this long ends a sentence, even without a full stop
+LEADS = set("""a an the to of in on at for with from by and but or so if that than as my your his her our their its this is are was were be
+i i'm you we they he she it's there's i've don't can't not no very really just how why what who when because""".split())       # a caption should not end on these
+SHOUT = 1.4         # this far above the video's usual level, a caption is a shout
 KEYWORDS = set('''omg god wow holy insane crazy clutch dead died kill killed shot run help no what how
 wait lets yes finally won win lost please scared laugh funny'''.split())
 
@@ -69,6 +72,16 @@ def pick(sents, excite, count, endings=(), exciting=frozenset()):
     return chosen
 
 
+def subtitles(words, levels):
+    """Captions for the whole video: [[from, to, text]], a few words at a time. Shouted ones end in !, which draws them big."""
+    groups, excite, out = caption_groups(words, 0, float('inf'), most=4), excitement(levels), []
+    for i, (a, b, text) in enumerate(groups):
+        after = groups[i + 1][0] if i + 1 < len(groups) else b + 1
+        loud = excite[int(a / STEP):int(b / STEP) + 1].max(initial=0) >= SHOUT
+        out.append([round(a, 2), round(after if after - b < 0.4 else b + 0.2, 2), text + '!' if loud and text[-1] not in '!?' else text])        # no flicker between two
+    return out
+
+
 def plain(text):
     """Without full stops and commas, which captions do not show. Those inside a number stay: 10,000."""
     return re.sub(r'[.,…]+(?=\s|$)', '', text).strip()
@@ -77,12 +90,28 @@ def plain(text):
 def caption_groups(words, start, end, most=3):
     """Words inside the clip, a few at a time: [(from, to, text)] in seconds from the clip's start."""
     inside = [w for w in words if w['s'] >= start - 0.01 and w['e'] <= end + 0.01]
-    groups, group = [], []
+    said = [w['w'].strip() for w in inside]
+    common = {w.strip('.,?!') for w in said if w.islower()}
+    groups, first = [], 0
     for i, w in enumerate(inside):
-        group.append(w)
-        if (i == len(inside) - 1 or len(group) == most or re.search(r'[.?!,]$', w['w'].strip())
-                or inside[i + 1]['s'] - w['e'] > 0.4):
-            if text := plain(''.join(x['w'] for x in group)):
-                groups.append((group[0]['s'] - start, group[-1]['e'] - start, text))
-            group = []
+        # a new sentence can also show only as a capital, on a word that has none elsewhere. "I" always has one
+        if (i == len(inside) - 1 or re.search(r'[.?!]["\']?$', said[i]) or inside[i + 1]['s'] - w['e'] > 0.4
+                or re.match(r"[A-Z](?<!I\b)", said[i + 1]) and said[i + 1].lower().strip('.,?!') in common):
+            for a, b in split(said[first:i + 1], most):
+                if text := plain(''.join(x['w'] for x in inside[first + a:first + b])):
+                    groups.append((inside[first + a]['s'] - start, inside[first + b - 1]['e'] - start, text))
+            first = i + 1
     return groups
+
+
+def split(phrase, most):
+    """Where to cut a phrase into captions: [(from, to)]. Best after a comma, and not after a word that leads on, or with one word alone."""
+    best = [(0, [])]
+    for b in range(1, len(phrase) + 1):
+        options = []
+        for a in range(max(0, b - most), b):
+            commas = sum(w.endswith(',') for w in phrase[a:b - 1])
+            leads = b < len(phrase) and phrase[b - 1].lower() in LEADS
+            options.append((best[a][0] + 1 + 1.5 * commas + 1.5 * leads + 2 * (b - a == 1) - phrase[b - 1].endswith(','), best[a][1] + [(a, b)]))
+        best.append(min(options))
+    return best[-1][1]

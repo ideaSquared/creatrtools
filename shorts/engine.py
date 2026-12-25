@@ -4,6 +4,7 @@
     python -m shorts.engine <data folder>/shorts/<video name> --export 3                     render clip 3
 
 Writes <data folder>/shorts/<video name>/: clips.json (each clip's times, captions and look), and 1.mp4, 2.mp4, ... as they are exported.
+The whole video with subtitles is long.mp4, and long.srt beside it.
 """
 import argparse, functools, hashlib, json, math, os, re, subprocess, sys, types
 from concurrent.futures import ThreadPoolExecutor
@@ -29,9 +30,25 @@ LEFT = 8                                # cut nothing if less than this would be
 CARD_MARGIN = 285                       # captions go lower while it is up
 # Sound: less rumble, shouts and gunfire brought nearer to talking, then the loudness YouTube plays at, with peaks kept off the limit.
 SOUND = 'highpass=f=70,acompressor=threshold=-24dB:ratio=4:attack=8:release=200:knee=6,loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000'
-LOOK = 4                                # raise this when finished clips would look different, so that old exports are marked
+LOOK = 5                                # raise this when finished clips would look different, so that old exports are marked
 SWEARS = re.compile(r"\b(?:(?:mother)?fuck\w*|(?:bull)?shit\w*|bitch\w*|cunts?|dick(?:s|head\w*)?|cock(?:s|sucker\w*)?|pussy|pussies|"
                     r"assholes?|bastards?|twats?|wank\w*)\b", re.I)
+BLEEP = 0.06                            # a bleep starts this much before the word, in seconds, and ends this much after
+LONG_LOOK = 1                           # the same as LOOK, for the long video
+LONG_STYLE = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
+Style: Line,Bahnschrift,78,&H00E8EEEC,&H00070806,&H80000000,-1,1,6,0,2,260,260,60
+Style: Loud,Bahnschrift,124,&H003CD8FF,&H00070806,&H80000000,-1,1,9,0,2,160,160,60
+
+[Events]
+Format: Layer, Start, End, Style, MarginV, Text
+"""
 STYLE = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -95,12 +112,12 @@ def mask(text):
 
 
 @functools.cache
-def encoder():
-    """The graphics card's encoder if it works here, else the processor's."""
+def encoder(long=False):
+    """The graphics card's encoder if it works here, else the processor's. A long video gets smaller files."""
     test = quiet.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=1080x1920:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
                           stderr=subprocess.DEVNULL)
-    return (['-c:v', 'h264_nvenc', '-preset', 'p5', '-cq', '22', '-b:v', '0'] if test.returncode == 0
-            else ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20'])
+    return (['-c:v', 'h264_nvenc', '-preset', 'p5', '-cq', '28' if long else '22', '-b:v', '0'] if test.returncode == 0
+            else ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25' if long else '20'])
 
 
 def picture(clip):
@@ -190,12 +207,12 @@ def joined(clip, long):
     """(video filter, sound filter) that take the menus out. The picture is finished first, so all its times are the clip's own."""
     parts = kept(clip, long)
     if parts == [[0, long]]:
-        return '', '[0:a]anull'
+        return '', '[said]anull'
     gone = [[a[1], b[0]] for a, b in zip(parts, parts[1:])] + ([[0, parts[0][0]]] if parts[0][0] else [])
     show = '+'.join(f'gte(t,{a - 0.002:.3f})*lt(t,{b - 0.002:.3f})' for a, b in parts)
     late = '+'.join(f'gte(T,{b - 0.002:.3f})*{b - a:.3f}' for a, b in gone) or '0'
     n = len(parts)
-    sound = f"[0:a]asplit={n}{''.join(f'[a{i}]' for i in range(n))};" + ''.join(
+    sound = f"[said]asplit={n}{''.join(f'[a{i}]' for i in range(n))};" + ''.join(
         f'[a{i}]atrim={a}:{b},asetpts=PTS-STARTPTS,afade=in:d=0.02,afade=out:st={b - a - 0.02:.3f}:d=0.02[s{i}];' for i, (a, b) in enumerate(parts))
     return f",select='{show}',setpts='PTS-({late})/TB'", sound + ''.join(f'[s{i}]' for i in range(n)) + f'concat=n={n}:v=0:a=1'
 
@@ -235,13 +252,71 @@ def spoken(caption, start, words):
     return [a + (b - a) * sum(sizes[:i]) / sum(sizes) for i in range(len(sizes))]
 
 
+def shown(clip, text):
+    """A caption as the subtitles file wants it."""
+    return (mask(text) if clip['mask'] else text).replace('\\', '/').replace('{', '(').replace('}', ')')
+
+
+def whole(folder, project):
+    """The long video itself, as a clip: its subtitles and its length. They come from the transcript until the user edits them."""
+    words, known = (json.loads((folder / f).read_text(encoding='utf-8')) for f in ('words.json', 'analysis.json'))
+    return dict(dict(captions=moments.subtitles(words['words'], known['levels']), mask=True), **project.get('whole', {}), s=0, e=len(known['levels']) * moments.STEP)
+
+
+def whole_key(clip):
+    return hashlib.sha1(json.dumps([clip['captions'], clip['mask'], LONG_LOOK]).encode()).hexdigest()
+
+
+def bleeps(clip, words):
+    """When a swear word is said, as the captions have it: [[from, to]] from the clip's start. web/shorts.html does the same."""
+    out = []
+    for a, b, text in clip['captions'] if clip['mask'] else []:
+        if SWEARS.search(text):
+            times = spoken((a, b, text), clip['s'], words) + [b]
+            out += [[round(max(0, times[i] - BLEEP), 2), round(times[i + 1] + BLEEP, 2)] for i, w in enumerate(text.split()) if SWEARS.search(w)]
+    return out
+
+
+def bleeped(clip, words):
+    """The filter that makes [said], the video's sound with a soft bleep in place of swearing."""
+    when = '+'.join(f'between(t,{a},{b})' for a, b in bleeps(clip, words))
+    if not when:
+        return '[0:a:0]anull[said]'
+    return (f"[0:a:0]aresample=48000,volume=0:enable='{when}'[clean];sine=f=1000:r=48000:d={clip['e'] - clip['s'] + 1:.2f},"
+            f"volume=0:enable='not({when})'[bleep];[clean][bleep]amix=2:normalize=0:duration=first[said]")
+
+
+def render_whole(video, clip, folder):
+    """Make long.mp4, with the subtitles in the picture, and long.srt, to upload beside the original."""
+    captions = [(a, b, shown(clip, text)) for a, b, text in clip['captions']]
+    pop = '{\\fscx75\\fscy75\\t(0,80,\\fscx100\\fscy100)}'
+    (folder / 'long.ass').write_text(LONG_STYLE + ''.join(
+        f"Dialogue: 0,{stamp(a)},{stamp(b)},{f'Loud,0,{pop}{t.upper()}' if '!' in t else f'Line,0,{pop}{t}'}\n" for a, b, t in captions), encoding='utf-8')
+    clock = lambda t: '{:02}:{:02}:{:02},{:03}'.format(*(int(t) // x % y for x, y in ((3600, 100), (60, 60), (1, 60))), round(t % 1 * 1000) % 1000)
+    (folder / 'long.srt').write_text('\n'.join(f'{i}\n{clock(a)} --> {clock(b)}\n{t}\n' for i, (a, b, t) in enumerate(captions, 1)), encoding='utf-8')
+    words = json.loads((folder / 'words.json').read_text(encoding='utf-8'))['words']
+    (folder / 'long.filter').write_text(f"[0:v:0]ass=long.ass[v];{bleeped(clip, words)};[said]{SOUND}[a]", encoding='utf-8')      # in a file, because it can be longer than a command may be
+    p = quiet.start(['ffmpeg', '-v', 'error', '-progress', 'pipe:1', '-y', '-i', str(video), '-/filter_complex', 'long.filter', '-map', '[v]', '-map', '[a]',
+                     *encoder(True), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'long.new.mp4'],
+                    cwd=folder, stdout=subprocess.PIPE, text=True)
+    for line in p.stdout:
+        if m := re.match(r'out_time_us=(\d+)', line):
+            done = min(99, int(int(m[1]) / 1e4 / clip['e']))
+            print(f'{done}%', flush=True)
+            if bar := os.environ.get('RENDER_PROGRESS'):        # set by the script in render-queue.txt, for its own window
+                Path(bar).write_text(f'{done} 100 percent', encoding='utf-8')
+    if p.wait():
+        raise RuntimeError('ffmpeg could not make the video')
+    os.replace(folder / 'long.new.mp4', folder / 'long.mp4')
+
+
 def render(video, clip, folder, n):
     """Make <n>.mp4 from the clip's own settings, so an edited clip renders the same way."""
     lines = []
     ending = card(clip)
     words = json.loads((folder / 'words.json').read_text(encoding='utf-8'))['words']
     for a, b, text in clip['captions']:
-        text = (mask(text) if clip['mask'] else text).upper().replace('\\', '/').replace('{', '(').replace('}', ')')
+        text = shown(clip, text).upper()
         margin = CARD_MARGIN if ending and a < ending[1] + CARD_TIME and b > ending[1] else 0        # 0 is the style's own
         lines.append(f'Dialogue: 0,{stamp(a)},{stamp(b)},Word,{margin},{text}')
         said, times = text.split(), spoken((a, b, text), clip['s'], words) + [b]
@@ -257,7 +332,7 @@ def render(video, clip, folder, n):
     sound += f',{SOUND},afade=in:d=0.05,afade=out:st={left - 0.15:.2f}:d=0.15[a]'        # no click at either end
     # Run inside the folder, so the captions path needs no escaping. Swap the new file in only once it is complete.
     quiet.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(clip['s']), '-t', f'{long:.2f}',
-                    '-i', str(video), *SHADE, *more, '-filter_complex', f'{picture(clip)}{stamp_on},ass={n}.ass{cut}[v];{sound}', '-map', '[v]', '-map', '[a]',
+                    '-i', str(video), *SHADE, *more, '-filter_complex', f'{picture(clip)}{stamp_on},ass={n}.ass{cut}[v];{bleeped(clip, words)};{sound}', '-map', '[v]', '-map', '[a]',
                     *encoder(), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
                     f'{n}.new.mp4'], check=True, cwd=folder)
     os.replace(folder / f'{n}.new.mp4', folder / f'{n}.mp4')
@@ -296,6 +371,11 @@ def name(clip, words, pack):
     return mask(titles.title(inside, clip['why']['ending'], pack.telling))
 
 
+def whole_thumbnail(video, clip):
+    return quiet.run(['ffmpeg', '-v', 'error', '-ss', f"{clip['e'] / 2:.2f}", '-i', str(video), '-vf', 'scale=216:-2', '-frames:v', '1', '-c:v', 'mjpeg',
+                      '-q:v', '4', '-f', 'image2pipe', '-'], check=True, stdout=subprocess.PIPE).stdout
+
+
 def thumbnail(video, clip):
     """A small JPEG of the finished clip's look, without captions, from the middle of its longest stretch of play."""
     a, b = max(clip['raid'], key=lambda r: r[1] - r[0], default=(0, clip['e'] - clip['s']))
@@ -317,12 +397,20 @@ def exports(folder):
 
 
 def export(folder, n):
-    """Render one clip as it is now."""
+    """Render one clip as it is now. 0 is the whole video."""
     project = load(folder)
-    clip = project['clips'][n - 1]
-    render(project['video'], clip, folder, n)
-    (folder / 'exports.json').write_text(json.dumps({**exports(folder), str(n): key(clip)}), encoding='utf-8')
-    return folder / f'{n}.mp4'
+    if n:
+        clip = project['clips'][n - 1]
+        render(project['video'], clip, folder, n)
+    else:
+        clip = whole(folder, project)
+        render_whole(project['video'], clip, folder)
+    (folder / 'exports.json').write_text(json.dumps({**exports(folder), str(n): key(clip) if n else whole_key(clip)}), encoding='utf-8')
+    return made(folder, n)
+
+
+def made(folder, n):
+    return folder / (f'{n}.mp4' if n else 'long.mp4')
 
 
 def analyse(video, folder, pack, say, faster=False):
@@ -348,12 +436,34 @@ def analyse(video, folder, pack, say, faster=False):
     return heard['words'], known
 
 
+def home(video, redo):
+    """The video's folder, unless that would lose the user's edits."""
+    folder = OUT / Path(video).stem[:60].strip(' .')
+    if (folder / 'clips.json').exists() and not redo:
+        raise ValueError(f'"{folder.name}" is done already. Tick "Pick again" to start over, which loses your edits.')
+    return folder
+
+
+def check(video):
+    """ValueError if nothing can be made of this video."""
+    found = json.loads(quiet.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,width,height:stream_side_data=rotation', '-of', 'json', str(video)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout or '{}').get('streams', [])
+    pictures = [s for s in found if s.get('width')]
+    if not pictures:
+        raise ValueError(f'"{Path(video).name}" could not be read as a video.')
+    if not any(s['codec_type'] == 'audio' for s in found):
+        raise ValueError(f'"{Path(video).name}" has no sound, so there is nothing to write captions from.')
+    wide, high = pictures[0]['width'], pictures[0]['height']
+    if any(abs(x.get('rotation', 0)) == 90 for x in pictures[0].get('side_data_list', [])):       # filmed on a phone
+        wide, high = high, wide
+    if wide < high:
+        raise ValueError(f'"{Path(video).name}" is upright already. Shorts are made from wide videos.')
+
+
 def listen(video, redo, say, pack, faster):
     """What picking needs: the video, its folder, the pack, the words, the sentences and what else is known."""
     video = Path(video).resolve(strict=True)
-    folder = OUT / video.stem[:60].strip(' .')
-    if (folder / 'clips.json').exists() and not redo:
-        raise SystemExit('This video is done already. Pick again to start over, which loses your edits.')
+    folder = home(video, redo)
     folder.mkdir(parents=True, exist_ok=True)
     pack = packs.load(pack)
     words, known = analyse(video, folder, pack, say, faster)
@@ -397,9 +507,9 @@ def main():
     p.add_argument('--claude', action='store_true', help='let Claude pick, from the transcript (needs an API key, billed)')
     p.add_argument('--faster', action='store_true', help='use a smaller speech model: quicker without an Nvidia card, more mistakes')
     p.add_argument('--redo', action='store_true', help='pick again, losing any edits')
-    p.add_argument('--export', type=int, metavar='N', help='render clip N')
+    p.add_argument('--export', type=int, metavar='N', help='render clip N, or 0 for the whole video with subtitles')
     args = p.parse_args()
-    if args.export:
+    if args.export is not None:
         print('made', export(args.video, args.export))
         return
     folder = make(args.video, args.count, args.claude, args.redo, pack=args.pack, faster=args.faster)
