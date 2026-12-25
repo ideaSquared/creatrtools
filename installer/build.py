@@ -68,9 +68,7 @@ def downloads():
 
 def freeze(entry=ROOT / 'main.py', dist=DIST):
     """PyInstaller: a folder with CreatrTools.exe in it."""
-    packs = [f for f in (ROOT / 'shorts/packs').rglob('*') if f.is_file() and '__pycache__' not in f.parts]
     data = [(ROOT / 'web', 'web')]
-    data += [(f, f.parent.relative_to(ROOT).as_posix()) for f in (ROOT / 'shorts/art/shade.png', *packs)]
     data += [(BUILD / 'ffmpeg' / f, 'ffmpeg') for f in ('ffmpeg.exe', 'ffprobe.exe')]
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--windowed', '--name', 'CreatrTools',
                     '--icon', str(HERE / 'icon.ico'), '--distpath', str(dist), '--workpath', str(BUILD / 'pyinstaller'),
@@ -78,12 +76,9 @@ def freeze(entry=ROOT / 'main.py', dist=DIST):
                     # what it prints is read through a pipe as UTF-8, as it comes
                     '--python-option', 'X utf8', '--python-option', 'u',
                     *(x for source, to in data for x in ('--add-data', f'{source}{os.pathsep}{to}')),
-                    *(x for f in packs if f.name == 'code.py' for x in ('--hidden-import', f'shorts.packs.{f.parent.name}.code')),
-                    *(x for name in ('rapidocr', 'faster_whisper') for x in ('--collect-data', name)),
+                    '--collect-data', 'faster_whisper',
                     *(x for name in ('av', 'nvidia', 'tkinter') for x in ('--exclude-module', name)),
                     str(entry)], check=True, cwd=ROOT)
-    for f in (dist / 'CreatrTools').rglob('opencv_videoio_ffmpeg*.dll'):        # OpenCV's video reader. ffmpeg does that here
-        f.unlink()
 
 
 def bundled():

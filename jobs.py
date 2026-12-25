@@ -1,60 +1,38 @@
-"""Long jobs, for every tool, in the order they were asked for. One export runs beside one of the others, so that a finished
-short does not wait for a stream of hours. Moving the files runs alone. Closing the app forgets them."""
+"""Long jobs, one at a time, in the order they were asked for. Closing the app forgets them."""
 import itertools, subprocess, threading
 
 items = []                              # every job since the app opened, oldest first, until the user clears it
-here = threading.local()                # here.item: the job that this thread is running
 numbers = itertools.count(1)
 lock = threading.Condition()
 tasks = {}                              # job number: what to run
 
 
-def tell(**what):
-    """How the job that calls this is getting on."""
-    here.item.update(what)
-
-
-def start(tool, project, task, kind='', name=''):
-    """Put task in the queue. Returns what the page sees of it."""
-    item = dict(id=next(numbers), tool=tool, project=project, kind=kind, name=name, state='waiting', running=True, text='Waiting', error='')
+def start(name, task):
+    """Put task in the queue. It gets a function to say how it is getting on, and returns the file it made, if any."""
+    item = dict(id=next(numbers), name=name, state='waiting', text='Waiting', file='')
     with lock:
-        for w in workers:
-            if not w.is_alive():
-                w.start()
+        if not worker.is_alive():
+            worker.start()
         items.append(item)
         tasks[item['id']] = task
         lock.notify_all()
     return item
 
 
-def next_for(exports):
-    """The job to run now, for the worker that does the exports or the one that does the rest."""
-    running = [i for i in items if i['state'] == 'running']
-    if any(i['kind'] == 'move' for i in running):
-        return None
-    for i in items:
-        if i['state'] == 'waiting' and i['kind'] == 'move':         # what was asked for after it waits too
-            return None if running or exports else i
-        if i['state'] == 'waiting' and (i['kind'] == 'export') == exports:
-            return i
-
-
-def work(exports):
+def work():
     while True:
         with lock:
-            while not (item := next_for(exports)):
+            while not (item := next((i for i in items if i['state'] == 'waiting'), None)):
                 lock.wait()
-            here.item, task = item, tasks.pop(item['id'])
+            task = tasks.pop(item['id'])
             item.update(state='running', text='Starting')
         try:
-            task()
-            item.update(state='done', text='Done', running=False)
+            made = task(lambda text: item.update(text=text))
+            item.update(state='done', text='Done', file=str(made or ''))
         except subprocess.CalledProcessError:       # its own text is the whole command
-            item.update(state='failed', error='ffmpeg could not read the video', running=False)
+            item.update(state='failed', text='ffmpeg could not read the video')
         except (Exception, SystemExit) as e:        # the next one still runs
-            item.update(state='failed', error=str(e) or type(e).__name__, running=False)
-        with lock:
-            lock.notify_all()
+            item.update(state='failed', text=str(e) or type(e).__name__)
 
 
 def remove(number):
@@ -68,8 +46,8 @@ def remove(number):
             tasks.pop(number, None)
 
 
-workers = [threading.Thread(target=work, args=(exports,), daemon=True) for exports in (False, True)]
+worker = threading.Thread(target=work, daemon=True)
 
 
 def busy():
-    return any(i['running'] for i in items)
+    return any(i['state'] in ('waiting', 'running') for i in items)

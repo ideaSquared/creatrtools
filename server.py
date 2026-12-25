@@ -1,32 +1,24 @@
 """The local server behind the window. Only this computer can reach it."""
-import json, mimetypes, re, subprocess, sys
+import json, re, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
+import downloads
+import jobs
 import paths
 import quiet
-import shorts.api
-import storage
+import subtitles
 
-TOOLS = {'shorts': shorts.api}
-PAGES = {'': 'shorts.html', 'shorts': 'shorts.html'}
-KINDS = {'video': ('Videos', '*.mp4 *.mkv *.mov *.webm')}
-LARGEST = 10 << 20              # far more than the page ever sends: videos are read from where they are
+VIDEOS = ('Videos', '*.mp4 *.mov *.mkv *.webm *.m4v *.avi')
+LARGEST = 1 << 20               # far more than the page ever sends: videos are read from where they are
 
 
-def choose_folder():
-    """The same for a folder."""
-    ask = ('import json, tkinter, tkinter.filedialog as d; t = tkinter.Tk(); t.withdraw(); t.attributes("-topmost", True); '
-           'f = d.askdirectory(parent=t, mustexist=True); print(json.dumps([f] if f else []))')
-    return json.loads(quiet.run([sys.executable, '-c', ask], check=True, stdout=subprocess.PIPE, text=True).stdout)
-
-
-def choose(kind):
+def choose():
     """Let the user choose files. This is for the browser. main.py puts the window's own in its place."""
     ask = ('import json, sys, tkinter, tkinter.filedialog as d; t = tkinter.Tk(); t.withdraw(); t.attributes("-topmost", True); '
            'f = d.askopenfilenames(parent=t, filetypes=[sys.argv[1:3]]); print(json.dumps(list(f)))')
-    return json.loads(quiet.run([sys.executable, '-c', ask, *KINDS[kind]], check=True, stdout=subprocess.PIPE, text=True).stdout)
+    return json.loads(quiet.run([sys.executable, '-c', ask, *VIDEOS], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -40,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'max-age=3600' if kind == 'image/jpeg' else 'no-store')
+        self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(body)
 
@@ -55,9 +47,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as e:
             self.reply(dict(error=str(e)), 400)
         except subprocess.CalledProcessError:
-            self.reply(dict(error='ffmpeg could not read the video. Nothing was changed.'), 500)
+            self.reply(dict(error='ffmpeg could not read the video'), 500)
         except ConnectionError:
-            pass                                        # the browser stopped loading a video
+            pass                                        # the page was closed
 
     def do_GET(self):
         self.handle_safely(self.get)
@@ -66,17 +58,17 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_safely(self.post)
 
     def get(self, parts):
-        if len(parts) == 1 and parts[0] in PAGES:
-            self.reply((paths.ROOT / 'web' / PAGES[parts[0]]).read_bytes(), kind='text/html; charset=utf-8')
-        elif parts[0] == 'web' and re.fullmatch(r'(fonts/|captions/)?[\w-]+\.(css|js|svg|woff2|ttf)', '/'.join(parts[1:])):
+        if parts == ['']:
+            self.reply((paths.ROOT / 'web/index.html').read_bytes(), kind='text/html; charset=utf-8')
+        elif parts[0] == 'web' and re.fullmatch(r'(fonts/)?[\w-]+\.(css|svg|woff2)', '/'.join(parts[1:])):
             f = paths.ROOT / 'web' / '/'.join(parts[1:])
             if not f.exists():
                 raise LookupError('Not found')
-            self.reply(f.read_bytes(), kind={'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf'}[f.suffix])
-        elif parts == ['folder']:
-            self.reply(storage.where())
-        elif parts[0] in TOOLS:
-            TOOLS[parts[0]].get(self, parts[1:])
+            self.reply(f.read_bytes(), kind={'.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}[f.suffix])
+        elif parts == ['queue']:
+            self.reply(jobs.items)
+        elif parts == ['setup']:
+            self.reply(dict(card=downloads.card(), nvidia=bool(downloads.nvidia_folders())))
         else:
             raise LookupError('Not found')
 
@@ -90,44 +82,28 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError('Send JSON')
         data = json.loads(body)
         if parts == ['choose']:
-            return self.reply(choose_folder() if data['kind'] == 'folder' else choose(data['kind']))
-        if parts == ['folder']:
-            storage.start(data['folder'])
-            return self.reply({})
-        if parts[0] not in TOOLS:
+            return self.reply(choose())
+        if parts == ['make']:
+            video, faster, hide = Path(data['video']), bool(data['faster']), bool(data['hide'])
+            subtitles.check(video)
+            jobs.start(video.name, lambda say: subtitles.make(video, faster, hide, say))
+        elif parts == ['nvidia']:
+            jobs.start("Nvidia's library", downloads.nvidia)
+        elif parts == ['remove']:
+            jobs.remove(data['id'])
+        elif parts == ['show']:
+            made = next((i['file'] for i in jobs.items if i['id'] == data['id']), '')
+            if not Path(made).is_file():
+                raise LookupError('The file is not there any more')
+            subprocess.Popen(f'explorer /select,"{made}"')          # as one text: explorer has its own way with quotes
+        else:
             raise LookupError('Not found')
-        TOOLS[parts[0]].post(self, parts[1:], data)
-
-    def send_video(self, path):
-        """Send the part the browser asks for, which is how it skips around a video."""
-        path = Path(path)
-        if not path.exists():
-            raise LookupError(f'The video is no longer at {path}')
-        with path.open('rb') as f:
-            size = f.seek(0, 2)
-            m = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
-            start = int(m[1]) if m else 0
-            end = min(int(m[2]), size - 1) if m and m[2] else size - 1
-            if start > end:
-                return self.reply(dict(error='Bad range'), 416)
-            self.send_response(206 if m else 200)
-            self.send_header('Content-Type', mimetypes.guess_type(path.name)[0] or 'video/mp4')
-            self.send_header('Accept-Ranges', 'bytes')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(end - start + 1))
-            if m:
-                self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
-            self.end_headers()
-            f.seek(start)
-            left = end - start + 1
-            while left and (block := f.read(min(left, 1 << 18))):
-                self.wfile.write(block)
-                left -= len(block)
+        self.reply({})
 
 
 class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
-        if not isinstance(sys.exception(), ConnectionError):        # the browser drops a video's connection when the user skips in it
+        if not isinstance(sys.exception(), ConnectionError):        # the page was closed or loaded again
             super().handle_error(request, client_address)
 
 

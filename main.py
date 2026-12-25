@@ -6,34 +6,17 @@
 import shutil, sys, threading, webbrowser
 
 import server
-from shorts import engine
 
 
-def choose(kind):
+def choose():
     """Let the user choose files, in the window."""
     import webview
-    name, endings = server.KINDS[kind]
+    name, endings = server.VIDEOS
     found = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=(f"{name} ({endings.replace(' ', ';')})",))
     return list(found or [])
 
 
-def choose_folder():
-    import webview
-    return list(webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER) or [])
-
-
-def export():
-    """The installed app starts itself to render one clip. What this prints is shown on the page."""
-    try:
-        engine.main()
-    except Exception as e:
-        print(e, flush=True)
-        sys.exit(1)
-
-
 def main():
-    if '--export' in sys.argv:
-        return export()
     if not shutil.which('ffmpeg'):
         sys.exit('CreatrTools needs ffmpeg. On Windows: winget install ffmpeg')
     browser = '--browser' in sys.argv
@@ -48,9 +31,9 @@ def main():
             pass
         return
     import webview
-    server.choose, server.choose_folder = choose, choose_folder
+    server.choose = choose
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    webview.create_window('CreatrTools', address, width=1480, height=940, min_size=(900, 640))
+    webview.create_window('CreatrTools', address, width=760, height=720, min_size=(480, 480))
     webview.start()
 
 

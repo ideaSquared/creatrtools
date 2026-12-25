@@ -28,12 +28,12 @@ VIAddVersionKey LegalCopyright "ideaSquared"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\CreatrTools.exe"
 !insertmacro MUI_PAGE_WELCOME
 
-; Where to keep the user's own files. Not asked again once there is such a folder: the app can move it.
+; Where to keep the speech model. Not asked again once there is such a folder.
 Var Files
-!define MUI_PAGE_HEADER_TEXT "Choose where to keep your files"
-!define MUI_PAGE_HEADER_SUBTEXT "Videos take a lot of room, so choose a drive with plenty of it."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "CreatrTools keeps your projects, the videos it makes and its downloads (about 2 GB) in this folder. You can move it later in the app's settings."
-!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Folder for your files"
+!define MUI_PAGE_HEADER_TEXT "Choose where to keep the download"
+!define MUI_PAGE_HEADER_SUBTEXT "The download is large, so choose a drive with room for it."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "CreatrTools keeps what it downloads (about 2 GB) in this folder. Your subtitles go beside your videos."
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Folder for the download"
 !define MUI_DIRECTORYPAGE_VARIABLE $Files
 !define MUI_PAGE_CUSTOMFUNCTION_PRE AskFiles
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE KeepFiles

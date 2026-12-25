@@ -1,9 +1,9 @@
-"""Where things are kept. The creator's videos never go in the program's own folder."""
+"""Where the app keeps what it downloads. That never goes in the program's own folder."""
 import os, sys, winreg
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-SETTING = r'Software\CreatrTools'         # in the registry, which stays when the app is updated. The uninstaller reads it too
+SETTING = r'Software\CreatrTools'         # in the registry, where the installer puts the folder that the user chose. The uninstaller reads it too
 
 
 def kept():
@@ -12,10 +12,6 @@ def kept():
         return winreg.QueryValue(winreg.HKEY_CURRENT_USER, SETTING + r'\Folder')
     except OSError:
         return ''
-
-
-def keep(folder):
-    winreg.SetValue(winreg.HKEY_CURRENT_USER, SETTING + r'\Folder', winreg.REG_SZ, str(folder))
 
 
 DATA = Path(os.environ.get('CREATRTOOLS_DATA') or kept() or Path.home() / 'CreatrTools')

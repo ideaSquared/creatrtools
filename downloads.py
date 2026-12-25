@@ -1,4 +1,4 @@
-"""What Shorts downloads once: the speech model, and Nvidia's library if the user wants their graphics card used."""
+"""What the app downloads once: the speech model, and Nvidia's library if the user wants their graphics card used."""
 import ctypes, glob, os, sys, zipfile
 
 import paths
