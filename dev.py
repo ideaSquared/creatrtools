@@ -12,7 +12,7 @@ PORT, AGAIN = 8770, 3
 
 
 def code():
-    return {f: f.stat().st_mtime for where in ('*.py', 'shorts/**/*.py', 'thumbnails/**/*.py') for f in paths.ROOT.glob(where)}
+    return {f: f.stat().st_mtime for where in ('*.py', 'shorts/**/*.py') for f in paths.ROOT.glob(where)}
 
 
 def wait(before):

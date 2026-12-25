@@ -153,7 +153,7 @@ Section Uninstall
     StrCpy $2 "$PROFILE\CreatrTools"
   ${EndIf}
   ${If} ${FileExists} "$2\models\*.*"
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the models that CreatrTools downloaded?$\n$\n$2\models$\n$\nYour videos, photos and pictures are kept either way." /SD IDNO IDNO keep
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the models that CreatrTools downloaded?$\n$\n$2\models$\n$\nYour videos are kept either way." /SD IDNO IDNO keep
     RMDir /r "$2\models"
     keep:
   ${EndIf}

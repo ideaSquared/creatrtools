@@ -1,4 +1,4 @@
-"""Where things are kept. The creator's videos, photos and pictures never go in the program's own folder."""
+"""Where things are kept. The creator's videos never go in the program's own folder."""
 import os, sys, winreg
 from pathlib import Path
 
