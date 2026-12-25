@@ -5,11 +5,9 @@ from pathlib import Path
 import jobs
 import paths
 import shorts.api
-import thumbnails.api
 from shorts import downloads, engine, fixes
-from thumbnails import cutout, draw
 
-USERS = (paths, engine, fixes, downloads, shorts.api, thumbnails.api, cutout, draw)         # each works out its own places from paths.DATA as it is loaded
+USERS = (paths, engine, fixes, downloads, shorts.api)         # each works out its own places from paths.DATA as it is loaded
 
 
 def where():

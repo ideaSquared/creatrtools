@@ -17,7 +17,6 @@ input,select,button { font:inherit; color:inherit; background:var(--surface-mute
 button { cursor:pointer; font-weight:600 } button:hover { background:var(--border) } button:active { translate:0 1px } button:disabled { opacity:.55; cursor:not-allowed }
 .main { background:var(--primary); border-color:transparent; color:var(--primary-contrast) } .main:hover { background:var(--primary-hover) }
 input[type=range] { padding:0; accent-color:var(--primary); width:100% } input[type=checkbox],input[type=radio] { width:18px; height:18px; margin:0 8px 0 0; accent-color:var(--primary); vertical-align:-4px }
-input[type=color] { padding:3px; width:52px; height:36px }
 :focus-visible { outline:2px solid var(--primary); outline-offset:1px }
 small,.muted { color:var(--text-muted); font-size:13px } .error { color:var(--danger) }
 [hidden] { display:none!important }

@@ -8,12 +8,11 @@ import paths
 import quiet
 import shorts.api
 import storage
-import thumbnails.api
 
-TOOLS = {'shorts': shorts.api, 'thumbnails': thumbnails.api}
-PAGES = {'': 'home.html', 'shorts': 'shorts.html', 'thumbnails': 'thumbnails.html'}
+TOOLS = {'shorts': shorts.api}
+PAGES = {'': 'shorts.html', 'shorts': 'shorts.html'}
 KINDS = {'video': ('Videos', '*.mp4 *.mkv *.mov *.webm')}
-LARGEST = 60 << 20              # the biggest upload: a photo
+LARGEST = 10 << 20              # far more than the page ever sends: videos are read from where they are
 
 
 def choose_folder():
@@ -23,12 +22,11 @@ def choose_folder():
     return json.loads(quiet.run([sys.executable, '-c', ask], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
-def choose(kind, several):
+def choose(kind):
     """Let the user choose files. This is for the browser. main.py puts the window's own in its place."""
     ask = ('import json, sys, tkinter, tkinter.filedialog as d; t = tkinter.Tk(); t.withdraw(); t.attributes("-topmost", True); '
-           'f = (d.askopenfilenames if sys.argv[3] else d.askopenfilename)(parent=t, filetypes=[sys.argv[1:3]]); '
-           'print(json.dumps(list(f) if sys.argv[3] else [f] if f else []))')
-    return json.loads(quiet.run([sys.executable, '-c', ask, *KINDS[kind], 'several' if several else ''], check=True, stdout=subprocess.PIPE, text=True).stdout)
+           'f = d.askopenfilenames(parent=t, filetypes=[sys.argv[1:3]]); print(json.dumps(list(f)))')
+    return json.loads(quiet.run([sys.executable, '-c', ask, *KINDS[kind]], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -86,19 +84,19 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers.get('Content-Length', 0))
         if size > LARGEST:
             self.close_connection = True
-            raise ValueError('That file is too big')
-        body, kind = self.rfile.read(size), self.headers.get('Content-Type')
-        if kind not in ('application/json', 'application/octet-stream'):        # other sites cannot send these without permission
-            raise ValueError('Send JSON or a file')
+            raise ValueError('That is too big')
+        body = self.rfile.read(size)
+        if self.headers.get('Content-Type') != 'application/json':        # other sites cannot send this without permission
+            raise ValueError('Send JSON')
+        data = json.loads(body)
         if parts == ['choose']:
-            data = json.loads(body)
-            return self.reply(choose_folder() if data['kind'] == 'folder' else choose(data['kind'], bool(data['several'])))
+            return self.reply(choose_folder() if data['kind'] == 'folder' else choose(data['kind']))
         if parts == ['folder']:
-            storage.start(json.loads(body)['folder'])
+            storage.start(data['folder'])
             return self.reply({})
         if parts[0] not in TOOLS:
             raise LookupError('Not found')
-        TOOLS[parts[0]].post(self, parts[1:], json.loads(body) if kind == 'application/json' else body)
+        TOOLS[parts[0]].post(self, parts[1:], data)
 
     def send_video(self, path):
         """Send the part the browser asks for, which is how it skips around a video."""

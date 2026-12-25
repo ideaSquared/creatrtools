@@ -69,7 +69,7 @@ def downloads():
 def freeze(entry=ROOT / 'main.py', dist=DIST):
     """PyInstaller: a folder with CreatrTools.exe in it."""
     packs = [f for f in (ROOT / 'shorts/packs').rglob('*') if f.is_file() and '__pycache__' not in f.parts]
-    data = [(ROOT / f, f) for f in ('web', 'thumbnails/fonts', 'thumbnails/props')]
+    data = [(ROOT / 'web', 'web')]
     data += [(f, f.parent.relative_to(ROOT).as_posix()) for f in (ROOT / 'shorts/art/shade.png', *packs)]
     data += [(BUILD / 'ffmpeg' / f, 'ffmpeg') for f in ('ffmpeg.exe', 'ffprobe.exe')]
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--windowed', '--name', 'CreatrTools',

@@ -9,11 +9,11 @@ import server
 from shorts import engine
 
 
-def choose(kind, several):
+def choose(kind):
     """Let the user choose files, in the window."""
     import webview
     name, endings = server.KINDS[kind]
-    found = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN, allow_multiple=several, file_types=(f"{name} ({endings.replace(' ', ';')})",))
+    found = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=(f"{name} ({endings.replace(' ', ';')})",))
     return list(found or [])
 
 

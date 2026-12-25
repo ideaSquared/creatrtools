@@ -20,7 +20,7 @@ class Move(unittest.TestCase):
                     patch = mock.patch.object(module, name, self.old / value.relative_to(real)); patch.start(); self.addCleanup(patch.stop)
         env = mock.patch.dict(os.environ); env.start(); self.addCleanup(env.stop); os.environ.pop('CREATRTOOLS_DATA', None)
         self.kept = mock.patch.object(paths, 'keep').start(); self.addCleanup(mock.patch.stopall)
-        for f, text in (('models/speech/model.bin', 'x' * 99), ('test-videos/a.mkv', 'video'), ('shorts/A/words.json', '{}'), ('shorts/A/1.mp4', 'short'), ('photos/me.png', 'me')):
+        for f, text in (('models/speech/model.bin', 'x' * 99), ('test-videos/a.mkv', 'video'), ('shorts/A/words.json', '{}'), ('shorts/A/1.mp4', 'short')):
             (self.old / f).parent.mkdir(parents=True, exist_ok=True); (self.old / f).write_text(text)
         (self.old / 'shorts/B').mkdir()
         engine.save(self.old / 'shorts/A', dict(video=str(self.old / 'test-videos/a.mkv'), clips=[]))

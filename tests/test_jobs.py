@@ -23,7 +23,6 @@ class Queue(unittest.TestCase):
         while jobs.busy() and time.time() < until:
             time.sleep(0.01)
         self.assertEqual((first['state'], bad['state'], bad['error'], last['state'], done), ('done', 'failed', 'no', 'done', ['last']))
-        self.assertIs(jobs.seen_by('t'), last)
 
 
 if __name__ == '__main__':

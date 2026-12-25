@@ -53,8 +53,3 @@ worker = threading.Thread(target=work, daemon=True)
 
 def busy():
     return any(i['running'] for i in items)
-
-
-def seen_by(tool):
-    """The last job of one tool, for a page that only has one at a time."""
-    return next((i for i in reversed(items) if i['tool'] == tool), dict(tool=tool, running=False, project='', text='', error=''))

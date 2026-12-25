@@ -1,9 +1,8 @@
 # CreatrTools
 
-An app for creators that runs on their own computer. It turns one long video into shorts and a thumbnail.
+An app for creators that runs on their own computer. It subtitles long videos and turns them into shorts.
 
 - **Videos** takes your finished videos, puts them in a queue, and gives back each whole video with subtitles (`long.mp4`, and `long.srt` to upload beside the original) and vertical shorts from it: the moments it recommends, and any part you drag across. You look first, and only what you tick is rendered. Swearing is bleeped and masked unless you turn that off. To check the subtitles, go from one unsure word to the next with Enter; a word you fix can be changed everywhere, and in every later video.
-- **Thumbnails** cuts the subject out of a photo, adds props and words, and puts it in a picture from the video.
 
 It costs nothing to run. Claude can help choose clips, if the user wants it, in one of two ways:
 
@@ -24,7 +23,7 @@ Add `--browser` to use it in a browser.
 
 To work on it, run `.venv/Scripts/python dev.py`. It opens the app in the browser and starts it again when a Python file changes. Changes to the pages only need a refresh. The installer is only worth making when packaging could be affected, or for a release.
 
-The first photo downloads the cutout model (224 MB), and the first video downloads the speech model (1.6 GB, or 0.5 GB for the faster one that is offered without an Nvidia card). After that it works offline.
+The first video downloads the speech model (1.6 GB, or 0.5 GB for the faster one that is offered without an Nvidia card). After that it works offline.
 
 ## Make the installer
 
@@ -48,11 +47,10 @@ It brings Python and ffmpeg along. On a PC with an Nvidia card, the Shorts page 
 | `paths.py` | Where the user's files go: `CreatrTools` in their home folder, the folder they chose, or `CREATRTOOLS_DATA` |
 | `storage.py` | Moves the user's files to a folder or drive they choose |
 | `shorts/` | The Shorts tool. `engine.py` does the work, `api.py` serves the page, `downloads.py` gets the speech model, `packs/` holds what is special to a game |
-| `thumbnails/` | The Thumbnails tool. `draw.py` draws both the preview and the finished picture |
 | `web/` | The pages, in CreatrGrid's colours and type |
 | `installer/` | Makes the Windows installer |
 
-To add a tool, give it a folder with an `api.py` that has `get` and `post`, a page in `web/`, and a line each in `server.py`, `web/nav.js` and `web/home.html`.
+To add a tool, give it a folder with an `api.py` that has `get` and `post`, a page in `web/`, a line in `server.py`, and a link in `web/nav.js`.
 
 Names that captions often get wrong can go in `names.txt` in the data folder.
 
@@ -64,9 +62,9 @@ Names that captions often get wrong can go in `names.txt` in the data folder.
 
 ## Rules
 
-- Never add game files, or pictures made from them. The helmet, vest and rifle are our own models (`thumbnails/make_props.py`, which needs Blender).
+- Never add game files, or pictures made from them.
 - Never commit a creator's photos, videos or thumbnails.
 
 ## Other people's work
 
-Inter and Anton (SIL Open Font License, in the font folders). The cutout model is BiRefNet (MIT), downloaded from the rembg project (MIT). The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL) as a separate program.
+Inter (SIL Open Font License, in `web/fonts`). The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL) as a separate program.
