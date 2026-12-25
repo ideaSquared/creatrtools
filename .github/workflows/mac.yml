@@ -1,0 +1,28 @@
+# Makes the Mac app, and tries it. Runs only when it is started by hand, on GitHub's Actions page: a Mac's minutes cost about ten times as much.
+name: Mac
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt -r requirements-build.txt
+      - run: python installer/build_mac.py
+      - name: Unit tests, with the ffmpeg that was just built
+        run: PATH="$PWD/build/ffmpeg:$PATH" python -m unittest discover -s tests
+      - run: python installer/try_mac.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: CreatrTools-Mac
+          path: |
+            dist/*.dmg
+            build/screen-*.png
+          retention-days: 3

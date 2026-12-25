@@ -10,9 +10,11 @@ An app for creators that writes the subtitles of a video, on their own computer.
 
 It costs nothing to run. The first video downloads the speech model (1.6 GB, or 0.5 GB for the faster one that is offered without an Nvidia card). After that it works offline.
 
+It runs on Windows, and on Macs with an Apple chip (M1 or later) and macOS 14 or later.
+
 ## Run it
 
-You need Python 3.13, [uv](https://docs.astral.sh/uv/) and ffmpeg (`winget install ffmpeg`).
+You need Python 3.13, [uv](https://docs.astral.sh/uv/) and ffmpeg (`winget install ffmpeg`, or `brew install ffmpeg` on a Mac). On a Mac, write `.venv/bin/python` where it says `.venv/Scripts/python`.
 
     uv venv
     uv pip install -r requirements.txt
@@ -33,6 +35,20 @@ From 1.0, pushing a tag such as `v1.0.0` that matches `VERSION` in `installer/bu
 
 It brings Python and ffmpeg along. On a PC with an Nvidia card, the app offers to download the one Nvidia library that speeds up speech (0.6 GB).
 
+## Make the Mac app
+
+Start the Mac workflow by hand on GitHub's Actions page. It builds the app on one of GitHub's Macs, opens it there, subtitles a short clip, and keeps the `.dmg` for 3 days, with pictures of the screen. A Mac's minutes cost about ten times as much as others, so it never runs by itself.
+
+On your own Mac: `uv pip install -r requirements-build.txt`, then `.venv/bin/python installer/build_mac.py`.
+
+It is not signed with an Apple developer account, so a Mac blocks it the first time. To open it:
+
+1. Open the `.dmg`, and drag CreatrTools to Applications.
+2. Open CreatrTools. When the Mac says that it could not check it, choose Done.
+3. Go to System Settings > Privacy & Security, scroll down, and choose Open Anyway beside CreatrTools.
+
+The Mac can also ask whether CreatrTools may use the Desktop, Documents or Downloads folder. It needs that to save the subtitles beside the video.
+
 ## Where things are
 
 | Path | What it does |
@@ -42,11 +58,11 @@ It brings Python and ffmpeg along. On a PC with an Nvidia card, the app offers t
 | `subtitles.py` | Listens to a video and writes its `.srt` |
 | `downloads.py` | Gets the speech model, and Nvidia's library |
 | `jobs.py` | The queue: one video at a time. Closing the app forgets it |
-| `explorer.py` | Shows a finished file in its folder |
+| `explorer.py` | Shows a finished file in its folder, on Windows |
 | `fetch.py`, `quiet.py` | Download a file once; run ffmpeg without a console window |
-| `paths.py` | Where the downloads go: `CreatrTools` in the user's home folder, the folder they chose in the installer, or `CREATRTOOLS_DATA` |
+| `paths.py` | Where the downloads go: `CreatrTools` in the user's home folder (in `Library/Application Support` on a Mac), the folder they chose in the installer, or `CREATRTOOLS_DATA` |
 | `web/` | The page, in CreatrGrid's colours and type |
-| `installer/` | Makes the Windows installer |
+| `installer/` | Makes the Windows installer (`build.py`) and the Mac app (`build_mac.py`), and tries the Mac app (`try_mac.py`) |
 
 Names that it often gets wrong can go in `names.txt` in the downloads folder.
 
@@ -60,4 +76,4 @@ Names that it often gets wrong can go in `names.txt` in the downloads folder.
 
 ## Other people's work
 
-Inter (SIL Open Font License, in `web/fonts`). The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL) as a separate program.
+Inter (SIL Open Font License, in `web/fonts`). The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL; LGPL in the Mac app) as a separate program.

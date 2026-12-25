@@ -1,3 +1,4 @@
+certifi; sys_platform == "darwin"
 faster-whisper
 numpy
 pywebview

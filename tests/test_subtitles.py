@@ -53,6 +53,7 @@ class File(unittest.TestCase):
         video = self.folder / 'My.video é.mp4'
         self.assertEqual([subtitles.save(video, t).name for t in 'ab'], ['My.video é.srt', 'My.video é (2).srt'])
         self.assertEqual((self.folder / 'My.video é.srt').read_text(encoding='utf-8'), 'a')
+        self.assertEqual(subtitles.save(self.folder / 'b.mp4', 'x\ny').read_bytes(), b'x\r\ny')
 
     def test_what_cannot_work_is_refused_with_a_reason(self):
         silent = self.video('silent.mp4', '-f', 'lavfi', '-i', 'color=d=1')
@@ -88,7 +89,7 @@ class Speech(unittest.TestCase):
     def test_the_card_is_not_tried_without_its_library(self):        # it would hang once the library is there
         for folders, device in (([], 'cpu'), (['C:/x'], 'cuda')):
             whisper = mock.Mock(); whisper.WhisperModel.return_value.transcribe.return_value = ([], None)
-            with mock.patch.dict(sys.modules, faster_whisper=whisper), mock.patch.dict('os.environ'), mock.patch('os.add_dll_directory'), \
+            with mock.patch.dict(sys.modules, faster_whisper=whisper), mock.patch.dict('os.environ'), mock.patch('os.add_dll_directory', create=True), \
                     mock.patch.object(subtitles.downloads, 'speech'), mock.patch.object(subtitles.downloads, 'nvidia_folders', return_value=folders):
                 subtitles.listener('', say=lambda text: None)(None)
             self.assertEqual([c.kwargs['device'] for c in whisper.WhisperModel.call_args_list], [device])

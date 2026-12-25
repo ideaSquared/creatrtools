@@ -29,6 +29,9 @@ MISSING = {
                    'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'),
     'proxy_tools': ('https://raw.githubusercontent.com/jtushman/proxy_tools/db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6/LICENSE.txt',
                     'a428fb8a2e762af3eb0a6edbbb88e9b42ccfee80fd9b423958bcacf9b9abbfe4'),
+    **{f'pyobjc-{part}': ('https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v13.1/pyobjc-core/License.txt',         # one text for all of them
+                          '0ca04b07928d4872b9d9bb22187ca0426dd8bfab08f26eada0999a71dc81aaff')
+       for part in ('core', 'framework-Cocoa', 'framework-Quartz', 'framework-Security', 'framework-UniformTypeIdentifiers', 'framework-WebKit')},
 }
 NOTE = """ffmpeg.exe and ffprobe.exe (in _internal\\ffmpeg) are the FFmpeg 9.1 "essentials" build by Gyan Doshi (www.gyan.dev).
 They are licensed under the GNU General Public License, version 3: see LICENSE in this folder.
@@ -66,10 +69,10 @@ def downloads():
         raise SystemExit(f'The WebView2 installer is not signed by Microsoft: {signed}')
 
 
-def freeze(entry=ROOT / 'main.py', dist=DIST):
-    """PyInstaller: a folder with CreatrTools.exe in it."""
+def freeze(entry=ROOT / 'main.py', dist=DIST, programs=('ffmpeg.exe', 'ffprobe.exe')):
+    """PyInstaller: a folder with CreatrTools.exe in it. On a Mac, CreatrTools.app."""
     data = [(ROOT / 'web', 'web')]
-    data += [(BUILD / 'ffmpeg' / f, 'ffmpeg') for f in ('ffmpeg.exe', 'ffprobe.exe')]
+    data += [(BUILD / 'ffmpeg' / f, 'ffmpeg') for f in programs]
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--windowed', '--name', 'CreatrTools',
                     '--icon', str(HERE / 'icon.ico'), '--distpath', str(dist), '--workpath', str(BUILD / 'pyinstaller'),
                     '--specpath', str(BUILD), '--paths', str(ROOT),
@@ -97,13 +100,12 @@ def bundled():
     return found
 
 
-def licences():
-    to = APP / 'licences'
+def licences(to, ffmpeg, note, python):
     (to / 'ffmpeg').mkdir(parents=True)
-    for f in ('LICENSE', 'README.txt'):
+    for f in ffmpeg:
         shutil.copy(BUILD / 'ffmpeg' / f, to / 'ffmpeg' / f)
-    (to / 'ffmpeg/which-build.txt').write_text(NOTE, encoding='utf-8')
-    shutil.copy(Path(sys.base_prefix) / 'LICENSE.txt', to / 'Python.txt')
+    (to / 'ffmpeg/which-build.txt').write_text(note, encoding='utf-8')
+    shutil.copy(python, to / 'Python.txt')
     for name, d in sorted(bundled().items()):
         folder = to / f'{name}-{d.version}'
         folder.mkdir()
@@ -121,7 +123,7 @@ def main():
     BUILD.mkdir(exist_ok=True)
     downloads()
     freeze()
-    licences()
+    licences(APP / 'licences', ('LICENSE', 'README.txt'), NOTE, Path(sys.base_prefix) / 'LICENSE.txt')
     size = sum(f.stat().st_size for f in APP.rglob('*') if f.is_file())
     setup = DIST / f'CreatrTools-Setup-{VERSION}.exe'
     subprocess.run([MAKENSIS, '/V2', f'/DVERSION={VERSION}', f'/DSIZE={size // 1024}', f'/DAPP={APP}', f'/DOUT={setup}',

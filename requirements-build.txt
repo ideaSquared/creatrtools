@@ -1,1 +1,2 @@
+pillow; sys_platform == "darwin"
 pyinstaller==6.22.3

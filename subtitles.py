@@ -157,7 +157,7 @@ def save(video, text):
     for n in range(1, 1000):
         to = video.with_name(video.stem + (f' ({n})' if n > 1 else '') + '.srt')
         try:
-            with to.open('x', encoding='utf-8') as f:
+            with to.open('x', encoding='utf-8', newline='\r\n') as f:        # on a Mac too: Resolve is said to need it
                 f.write(text)
             return to
         except FileExistsError:

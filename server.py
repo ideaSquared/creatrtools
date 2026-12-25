@@ -2,10 +2,10 @@
 import json, re, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import unquote
 
 import downloads
-import explorer
 import jobs
 import paths
 import quiet
@@ -96,13 +96,22 @@ class Handler(BaseHTTPRequestHandler):
             made = next((i['file'] for i in jobs.items if i['id'] == data['id']), '')
             if not Path(made).is_file():
                 raise LookupError('The file is not there any more')
-            explorer.show(made)
+            if paths.MAC:
+                quiet.run(['open', '-R', made], check=True)
+            else:
+                import explorer
+                explorer.show(made)
         else:
             raise LookupError('Not found')
         self.reply({})
 
 
 class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """Without looking up this computer's name, as Python does: a Mac then asks the user to let the app look for devices on their network."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
     def handle_error(self, request, client_address):
         if not isinstance(sys.exception(), ConnectionError):        # the page was closed or loaded again
             super().handle_error(request, client_address)
