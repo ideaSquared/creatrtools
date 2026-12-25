@@ -86,7 +86,7 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
   <button type="button" data-pick="video">Add another</button>
   <fieldset><legend>What do you want to do?</legend><div class="choices">
     <label><input type="radio" name="stream" value="" checked><b>Subtitle my edited video</b><small>You get the whole video with subtitles, and a subtitle file.</small></label>
-    <label><input type="radio" name="stream" value="1"><b>Cut shorts from a stream</b><small>For a full VOD, even of hours. It finds the best moments, and you choose.</small></label></div></fieldset>
+    <label><input type="radio" name="stream" value="1"><b>Cut shorts from a stream</b><small>For a full VOD, even of hours. It finds the best moments, and you choose. You can also join them into one long video.</small></label></div></fieldset>
   <fieldset><legend>What is it?</legend><div id="packs" class="choices"></div></fieldset>
   <details id="more"><summary>More options</summary>
     <label class="field" id="speech"><span>Subtitles</span><select id="faster"><option value="">Best (1.6 GB download, once)</option><option value="1">Faster, more mistakes (0.5 GB, once)</option></select></label></details>
@@ -152,7 +152,7 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
 <section id="strip">
   <div class="bar"><small><span id="where"></span> <button id="folder">Open the folder</button></small><button id="goOn" class="main" hidden>Carry on</button><button id="findMore">Find shorts in this</button><button id="moreShorts" hidden></button><button id="dropped" hidden></button>
     <select id="sort" aria-label="Order"><option value="best">Strongest first</option><option value="time">In video order</option></select>
-    <button id="export" class="main">Export ticked videos</button></div>
+    <button id="join" title="In the order they happened, as a wide video with subtitles">Join ticked into one video</button><button id="export" class="main">Export ticked videos</button></div>
   <div id="clips"></div></section>
 <script>
 const $ = id => document.getElementById(id), source = $('source')
@@ -313,6 +313,7 @@ function save() {
       if (where !== name) return
       if (trimmed || !timer || i !== n) clips[i] = i < 0 ? whole(got) : got
       if (looks && String(i + 1) in done) done[i + 1] = false
+      if (looks && 0 in done && project.joined.includes(i + 1)) done[0] = false
       if (trimmed && i === n) show(i); else list()
       state('Saved')
     } catch (e) { state('Not saved: ' + e.message, true); throw e }
@@ -433,7 +434,7 @@ function list() {
     info.append(el('b', {textContent:c.title || c.text.slice(0, 42) + '…'}), facts)
     if (c.score) { const bar = el('div', {className:'strength', title:'How strong the clip looks next to the best one'}), fill = el('i'); fill.style.width = c.score / top * 100 + '%'; bar.append(fill); info.append(bar) }
     const why = c.why && reasons(c.why); if (why) info.append(el('small', {textContent:why[0].toUpperCase() + why.slice(1)}))
-    if (i + 1 in done) info.append(el('small', {className:done[i + 1] ? 'done' : '', textContent:done[i + 1] ? `Exported as ${file}` : 'Changed since export'}))
+    if (i + 1 in done) info.append(el('small', {className:done[i + 1] ? 'done' : '', textContent:!done[i + 1] ? 'Changed since export' : stream && c.whole ? `${project.joined.length} moments joined in ${file}` : `Exported as ${file}`}))
     b.append(el('img', {src:`/shorts/thumb/${encodeURIComponent(name)}/${i + 1}?${[c.s, c.e, c.layout, c.brighten, L?.look]}`, alt:'', loading:'lazy'}), info)
     if (stream && i < 0) tick.style.visibility = 'hidden'; d.append(tick, b, acts)
     if (!c.whole) acts.append(el('button', {className:'small', textContent:c.dropped ? 'Keep' : 'Drop', onclick:() => drop(i, !c.dropped)}))
@@ -490,14 +491,16 @@ $('make').onclick = async () => {
   } catch (e) { pick(part); say(e.message, true) } finally { $('make').disabled = false }
 }
 $('times').onchange = () => $('main').classList.toggle('times', $('times').checked)
-function count() { $('export').textContent = ticked.size ? `Export ${ticked.size} video${ticked.size > 1 ? 's' : ''}` : 'Export ticked videos'; $('export').disabled = !ticked.size }
+function count() { $('export').textContent = ticked.size ? `Export ${ticked.size} video${ticked.size > 1 ? 's' : ''}` : 'Export ticked videos'; $('export').disabled = !ticked.size
+  const long = [...ticked].reduce((x, i) => x + left(clips[i - 1]), 0); $('join').hidden = !stream; $('join').disabled = ticked.size < 2; $('join').textContent = ticked.size < 2 ? 'Join ticked into one video' : `Join ${ticked.size} into one video, ${clock(long)}` }
 for (const id of ['layout', 'brighten', 'mask', 'card', 'cut']) $(id).oninput = changed
 for (const id of ['start', 'end']) { $(id).onchange = save; $(id + 'Here').onclick = () => { $(id).value = (source.currentTime - clips[n].s).toFixed(1); save() } }
 $('name').oninput = () => changed(true)
 $('sort').onchange = list
 $('copy').onclick = async () => { await navigator.clipboard.writeText($('name').value); state('Title copied') }
-$('export').onclick = async () => { await settle()
-  try { await api('export/' + encodeURIComponent(name), {clips:[...ticked].sort((a, b) => a - b)}); watch() } catch (e) { say(e.message, true) } }
+async function make(join) { await settle(); say('')
+  try { await api('export/' + encodeURIComponent(name), {clips:[...ticked].sort((a, b) => a - b), join}); project.joined = join ? [...ticked] : project.joined; watch() } catch (e) { say(e.message, true) } }
+$('export').onclick = () => make(false); $('join').onclick = () => make(true)
 
 // ---- videos and long jobs
 function take(got) { project = got; stream = got.stream; $('main').classList.toggle('stream', stream); clips = got.clips; clips[-1] = whole(got.whole); words = got.words; done = got.exported }

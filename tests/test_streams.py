@@ -1,4 +1,4 @@
-import json, sys, tempfile, unittest
+import json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from shorts import api, engine, pack
 
 RATE, LONG = engine.RATE, 1500          # seconds: two whole parts and a bit
+length = engine.length                  # the real one
 SEEN = dict(hud=False, raid=[], lift=1)
 
 
@@ -109,6 +110,37 @@ class Streams(unittest.TestCase):
         for parts, data in ((['api', 'project', 'vod', '0'], dict(captions=[], mask=True)), (['api', 'export', 'vod'], dict(clips=[0]))):
             with self.assertRaises(ValueError):
                 api.post(mock.Mock(), parts, data)
+
+    def test_ticked_shorts_become_one_long_video(self):
+        folder = self.make()
+        project = engine.load(folder); clips = project['clips']
+        with mock.patch.object(api.jobs, 'start') as start:
+            api.post(mock.Mock(), ['api', 'export', 'vod'], dict(clips=[2, 1, 3], join=True))
+            start.assert_called_once()
+            project = engine.load(folder)
+            self.assertEqual([c['s'] for c in engine.chosen(project)], sorted(c['s'] for c in clips[:3]))
+            key = engine.joined_key(project)
+            project['clips'][0]['captions'][0][2] = 'other'; self.assertNotEqual(engine.joined_key(project), key)
+            project['clips'].append(dict(clips[0], title='again')); engine.save(folder, project)
+            with self.assertRaisesRegex(ValueError, 'some of the same'):
+                api.post(mock.Mock(), ['api', 'export', 'vod'], dict(clips=[1, len(project['clips'])], join=True))
+        self.make(stream=False, redo=True)
+        with self.assertRaises(ValueError):
+            api.post(mock.Mock(), ['api', 'export', 'vod'], dict(clips=[0], join=True))
+
+    def test_sound_and_picture_of_a_joined_video_are_as_long(self):
+        video, folder = self.at / 'real.mkv', self.at / 'real'; folder.mkdir()
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x180:r=30:d=9', '-f', 'lavfi', '-i', 'sine=d=9,aformat=channel_layouts=stereo', '-c:v', 'libx264', '-preset', 'ultrafast', str(video)], check=True)
+        (folder / 'words.json').write_text('{"words": []}')
+        clip = lambda s, text: dict(s=s, e=s + 3, captions=[[0.5, 2, text]], mask=True, raid=[], menus=[], cut=False)
+        with mock.patch.object(engine, 'length', length), mock.patch.object(engine, 'encoder', lambda long: ['-c:v', 'libx264', '-preset', 'ultrafast']):
+            engine.render_joined(video, [clip(0, 'oh shit'), clip(5, 'fine')], folder)           # one with a bleep, one without
+        said = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=channels,duration', '-of', 'json', str(folder / 'long.mp4')], stdout=subprocess.PIPE).stdout
+        picture, sound = json.loads(said)['streams']
+        self.assertEqual(sound['channels'], 2)
+        self.assertAlmostEqual(float(picture['duration']), 6.5, delta=0.1)
+        self.assertAlmostEqual(float(sound['duration']), 6.5, delta=0.1)
+        self.assertRegex((folder / 'long.srt').read_text(encoding='utf-8'), r'00:00:03,7\d\d --> 00:00:05,2\d\d\nfine')
 
 
 if __name__ == '__main__':

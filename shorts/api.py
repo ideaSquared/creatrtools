@@ -55,10 +55,11 @@ def export(folder, numbers):
     """Render clips one by one, at low priority so that the computer stays quick. With render-queue.txt, each waits for its turn."""
     queue = [sys.executable, QUEUE.read_text(encoding='utf-8').strip()] if QUEUE.exists() else []
     for i, n in enumerate(numbers, 1):
-        which = (f'clip {n}' if n else 'the whole video') + f' ({i} of {len(numbers)})'
+        which = (f'clip {n}' if n else 'the long video') + f' ({i} of {len(numbers)})'
         jobs.tell(text=f'Exporting {which}')
-        clip = clip_of(folder.name, n)[1]
-        minutes = max(1, round((clip['e'] - clip['s']) / (60 if n else 240)))        # a short takes about its own length, the whole video a quarter
+        project = engine.load(folder)
+        clips = engine.chosen(project) if not n and project.get('stream') else [clip_of(folder.name, n)[1]]
+        minutes = max(1, round(sum(c['e'] - c['s'] for c in clips) / (60 if n else 240)))        # a short takes about its own length, a long video a quarter
         turn = [*queue, '-n', f'Short {n}' if n else 'Long video with subtitles', '-m', str(minutes)] if queue else []
         program = [sys.executable] if paths.INSTALLED else [sys.executable, '-u', '-m', 'shorts.engine']         # main.py passes --export on
         p = subprocess.Popen([*turn, *program, str(folder), '--export', str(n)],
@@ -102,8 +103,8 @@ def get(page, parts):
         project, done = engine.load(folder), engine.exports(folder)
         long = engine.whole(folder, project)
         words = json.loads((folder / 'words.json').read_text(encoding='utf-8'))['words']
-        keys = [engine.whole_key(long), *map(engine.key, project['clips'])]
-        page.reply(dict(clips=project['clips'], whole=long, stream=bool(project.get('stream')), going=bool(project.get('going')), count=project.get('count'), upto=len(json.loads((folder / 'analysis.json').read_text(encoding='utf-8'))['levels']) * moments.STEP, folder=str(folder), words=[[w['s'], w['e']] for w in words], exported={
+        keys = [engine.joined_key(project) if project.get('stream') else engine.whole_key(long), *map(engine.key, project['clips'])]
+        page.reply(dict(clips=project['clips'], whole=long, stream=bool(project.get('stream')), going=bool(project.get('going')), joined=project.get('joined', []), count=project.get('count'), upto=len(json.loads((folder / 'analysis.json').read_text(encoding='utf-8'))['levels']) * moments.STEP, folder=str(folder), words=[[w['s'], w['e']] for w in words], exported={
             n: done[str(n)] == k for n, k in enumerate(keys) if str(n) in done}))
     elif parts == ['api', 'layout']:
         page.reply(dict(hud=look.HUD, hudBottom=look.HUD_BOTTOM, hudArea=look.HUD_AREA, gameTop=engine.GAME_TOP, game=engine.GAME, hudTop=engine.HUD_TOP,
@@ -204,6 +205,16 @@ def post(page, parts, data):
         project = engine.load(folder)
         if not numbers or not all(bool(project.get('stream')) <= n <= len(project['clips']) for n in numbers):
             raise ValueError('Tick the clips to export')
+        if data.get('join'):                        # one long video of a stream's shorts
+            if not project.get('stream'):
+                raise ValueError('Only the shorts of a stream can be joined')
+            clips = sorted((project['clips'][n - 1] for n in set(numbers)), key=lambda c: c['s'])
+            for a, b in zip(clips, clips[1:]):
+                if b['s'] < a['e']:
+                    raise ValueError(f'"{a["title"]}" and "{b["title"]}" show some of the same. Untick one, or make it shorter.')
+            with engine.edits:
+                engine.save(folder, dict(engine.load(folder), joined=sorted(set(numbers))))
+            numbers = [0]
         jobs.start('shorts', parts[2], lambda: export(folder, numbers), 'export', parts[2])
         page.reply({})
     elif parts == ['api', 'fixes', 'forget']:

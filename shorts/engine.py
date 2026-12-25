@@ -4,9 +4,9 @@
     python -m shorts.engine <data folder>/shorts/<video name> --export 3                     render clip 3
 
 Writes <data folder>/shorts/<video name>/: clips.json (each clip's times, captions and look), and 1.mp4, 2.mp4, ... as they are exported.
-The whole video with subtitles is long.mp4, and long.srt beside it.
+The whole video with subtitles is long.mp4, and long.srt beside it. For a stream, long.mp4 is the shorts the user chose, joined.
 """
-import argparse, functools, hashlib, json, math, os, re, subprocess, sys, threading, time, types
+import argparse, functools, hashlib, json, math, os, re, subprocess, sys, tempfile, threading, time, types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -308,18 +308,35 @@ def bleeped(clip, words):
     when = '+'.join(f'between(t,{a},{b})' for a, b in bleeps(clip, words))
     if not when:
         return '[0:a:0]anull[said]'
-    return (f"[0:a:0]aresample=48000,volume=0:enable='{when}'[clean];sine=f=1000:r=48000:d={clip['e'] - clip['s'] + 1:.2f},"
+    return (f"[0:a:0]aresample=48000,aformat=channel_layouts=stereo,volume=0:enable='{when}'[clean];sine=f=1000:r=48000:d={clip['e'] - clip['s'] + 1:.2f},aformat=channel_layouts=stereo,"
             f"volume=0:enable='not({when})'[bleep];[clean][bleep]amix=2:normalize=0:duration=first[said]")
+
+
+def write_ass(file, captions):
+    """Subtitles for a wide picture."""
+    pop = '{\\fscx75\\fscy75\\t(0,80,\\fscx100\\fscy100)}'
+    file.write_text(styles.filled(LONG_STYLE, styles.load()) + ''.join(
+        f"Dialogue: 0,{stamp(a)},{stamp(b)},{f'Loud,0,{pop}{t.upper()}' if '!' in t else f'Line,0,{pop}{t}'}\n" for a, b, t in captions), encoding='utf-8')
+
+
+def write_srt(file, captions):
+    clock = lambda t: '{:02}:{:02}:{:02},{:03}'.format(*(int(t) // x % y for x, y in ((3600, 100), (60, 60), (1, 60))), round(t % 1 * 1000) % 1000)
+    file.write_text('\n'.join(f'{i}\n{clock(a)} --> {clock(b)}\n{t}\n' for i, (a, b, t) in enumerate(captions, 1)), encoding='utf-8')
+
+
+def progress(done):
+    """How far a long video is, in percent."""
+    done = min(99, int(done))
+    print(f'{done}%', flush=True)
+    if bar := os.environ.get('RENDER_PROGRESS'):        # set by the script in render-queue.txt, for its own window
+        Path(bar).write_text(f'{done} 100 percent', encoding='utf-8')
 
 
 def render_whole(video, clip, folder):
     """Make long.mp4, with the subtitles in the picture, and long.srt, to upload beside the original."""
     captions = [(a, b, shown(clip, text)) for a, b, text in clip['captions']]
-    pop = '{\\fscx75\\fscy75\\t(0,80,\\fscx100\\fscy100)}'
-    (folder / 'long.ass').write_text(styles.filled(LONG_STYLE, styles.load()) + ''.join(
-        f"Dialogue: 0,{stamp(a)},{stamp(b)},{f'Loud,0,{pop}{t.upper()}' if '!' in t else f'Line,0,{pop}{t}'}\n" for a, b, t in captions), encoding='utf-8')
-    clock = lambda t: '{:02}:{:02}:{:02},{:03}'.format(*(int(t) // x % y for x, y in ((3600, 100), (60, 60), (1, 60))), round(t % 1 * 1000) % 1000)
-    (folder / 'long.srt').write_text('\n'.join(f'{i}\n{clock(a)} --> {clock(b)}\n{t}\n' for i, (a, b, t) in enumerate(captions, 1)), encoding='utf-8')
+    write_ass(folder / 'long.ass', captions)
+    write_srt(folder / 'long.srt', captions)
     words = json.loads((folder / 'words.json').read_text(encoding='utf-8'))['words']
     (folder / 'long.filter').write_text(f"[0:v:0]ass=long.ass:{styles.fonts()}[v];{bleeped(clip, words)};[said]{SOUND}[a]", encoding='utf-8')      # in a file, because it can be longer than a command may be
     p = quiet.start(['ffmpeg', '-v', 'error', '-progress', 'pipe:1', '-y', '-i', str(video), '-/filter_complex', 'long.filter', '-map', '[v]', '-map', '[a]',
@@ -327,13 +344,50 @@ def render_whole(video, clip, folder):
                     cwd=folder, stdout=subprocess.PIPE, text=True)
     for line in p.stdout:
         if m := re.match(r'out_time_us=(\d+)', line):
-            done = min(99, int(int(m[1]) / 1e4 / clip['e']))
-            print(f'{done}%', flush=True)
-            if bar := os.environ.get('RENDER_PROGRESS'):        # set by the script in render-queue.txt, for its own window
-                Path(bar).write_text(f'{done} 100 percent', encoding='utf-8')
+            progress(int(m[1]) / 1e4 / clip['e'])
     if p.wait():
         raise RuntimeError('ffmpeg could not make the video')
     os.replace(folder / 'long.new.mp4', folder / 'long.mp4')
+
+
+def chosen(project):
+    """The shorts of a stream that make its long video, in the order they happened."""
+    return sorted((project['clips'][n - 1] for n in project.get('joined', [])), key=lambda c: c['s'])
+
+
+def joined_key(project):
+    return hashlib.sha1(json.dumps([[[c[k] for k in ('s', 'e', 'captions', 'mask')], cuts(c)] for c in chosen(project)] + [LONG_LOOK]).encode()).hexdigest()
+
+
+def render_joined(video, clips, folder):
+    """Make long.mp4 and long.srt from parts of the video: the whole picture, with each clip's own captions and menu cuts.
+    Every part is made by itself, so that a long stream is not read all through, and then they are joined as they are."""
+    words = read(folder / 'words.json')['words']
+    total, at, lines = sum(c['e'] - c['s'] for c in clips), 0, []
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        temp = Path(temp)
+        for i, clip in enumerate(clips):
+            after = clips[i + 1]['s'] if i + 1 < len(clips) else math.inf
+            long = round(min(clip['e'] + 0.25, after) - clip['s'], 2)           # what comes next is not shown twice
+            starts = [a for a, b, text in clip['captions'][1:]] + [long + 1]
+            captions = [(a, max(b, after) if after - b < 0.4 else b, shown(clip, text)) for (a, b, text), after in zip(clip['captions'], starts)]      # no flicker between two
+            write_ass(temp / 'part.ass', captions)
+            cut, sound = joined(clip, long)
+            parts = kept(clip, long)
+            left = sum(b - a for a, b in parts)
+            (temp / 'part.filter').write_text(f"[0:v:0]ass=part.ass:{styles.fonts()}{cut}[v];{bleeped(clip, words)};{sound},{SOUND},"
+                                              f"atrim=end={left:.2f},afade=in:d=0.05,afade=out:st={left - 0.15:.2f}:d=0.15[a]", encoding='utf-8')
+            quiet.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(clip['s']), '-t', f'{long:.2f}', '-i', str(video), '-/filter_complex', 'part.filter',
+                       '-map', '[v]', '-map', '[a]', *encoder(True), '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-ac', '2', f'{i}.mkv'], check=True, cwd=temp)
+            new = lambda t: at + sum(min(t, b) - a for a, b in parts if t > a)          # a time in this clip, in the joined video
+            lines += [(new(a), new(b), text) for a, b, text in captions if new(b) - new(a) > 0.05]
+            at += length(temp / f'{i}.mkv')
+            progress(sum(c['e'] - c['s'] for c in clips[:i + 1]) * 100 / total)
+        (temp / 'parts.txt').write_text(''.join(f"file '{i}.mkv'\n" for i in range(len(clips))), encoding='utf-8')
+        quiet.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-i', 'parts.txt', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
+                   'long.mp4'], check=True, cwd=temp)
+        write_srt(folder / 'long.srt', lines)
+        os.replace(temp / 'long.mp4', folder / 'long.mp4')
 
 
 def render(video, clip, folder, n):
@@ -435,15 +489,17 @@ def exports(folder):
 
 
 def export(folder, n):
-    """Render one clip as it is now. 0 is the whole video."""
+    """Render one clip as it is now. 0 is the whole video, or the chosen shorts of a stream, joined."""
     project = load(folder)
     if n:
         clip = project['clips'][n - 1]
         render(project['video'], clip, folder, n)
+    elif project.get('stream'):
+        render_joined(project['video'], chosen(project), folder)
     else:
         clip = whole(folder, project)
         render_whole(project['video'], clip, folder)
-    (folder / 'exports.json').write_text(json.dumps({**exports(folder), str(n): key(clip) if n else whole_key(clip)}), encoding='utf-8')
+    (folder / 'exports.json').write_text(json.dumps({**exports(folder), str(n): key(clip) if n else joined_key(project) if project.get('stream') else whole_key(clip)}), encoding='utf-8')
     return made(folder, n)
 
 
