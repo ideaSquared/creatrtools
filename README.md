@@ -45,7 +45,8 @@ It brings Python and ffmpeg along. On a PC with an Nvidia card, the Shorts page 
 | `server.py` | The local server behind it. Only this computer can reach it |
 | `jobs.py` | The queue: one long job at a time. Closing the app forgets it |
 | `fetch.py`, `quiet.py` | Download a file once; run ffmpeg without a console window |
-| `paths.py` | Where the user's files go: `CreatrTools` in their home folder, or `CREATRTOOLS_DATA` |
+| `paths.py` | Where the user's files go: `CreatrTools` in their home folder, the folder they chose, or `CREATRTOOLS_DATA` |
+| `storage.py` | Moves the user's files to a folder or drive they choose |
 | `shorts/` | The Shorts tool. `engine.py` does the work, `api.py` serves the page, `downloads.py` gets the speech model, `packs/` holds what is special to a game |
 | `thumbnails/` | The Thumbnails tool. `draw.py` draws both the preview and the finished picture |
 | `web/` | The pages, in CreatrGrid's colours and type |
