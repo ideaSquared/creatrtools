@@ -11,6 +11,6 @@
     const box = document.getElementById(b.dataset.into); b.disabled = true
     const r = await fetch('/choose', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:b.dataset.pick, several:!box})}).finally(() => { b.disabled = false })
     const files = r.ok ? await r.json() : []; if (!files.length) return
-    if (box) { box.value = files[0]; box.dispatchEvent(new Event('change')) } else b.dispatchEvent(new CustomEvent('picked', {detail:files}))
+    if (box) { box.value = files[0]; box.dispatchEvent(new Event('change')) } else b.dispatchEvent(new CustomEvent('picked', {detail:files, bubbles:true}))
   })
 }

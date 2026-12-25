@@ -7,12 +7,20 @@ from urllib.parse import unquote
 import paths
 import quiet
 import shorts.api
+import storage
 import thumbnails.api
 
 TOOLS = {'shorts': shorts.api, 'thumbnails': thumbnails.api}
 PAGES = {'': 'home.html', 'shorts': 'shorts.html', 'thumbnails': 'thumbnails.html'}
 KINDS = {'video': ('Videos', '*.mp4 *.mkv *.mov *.webm')}
 LARGEST = 60 << 20              # the biggest upload: a photo
+
+
+def choose_folder():
+    """The same for a folder."""
+    ask = ('import json, tkinter, tkinter.filedialog as d; t = tkinter.Tk(); t.withdraw(); t.attributes("-topmost", True); '
+           'f = d.askdirectory(parent=t, mustexist=True); print(json.dumps([f] if f else []))')
+    return json.loads(quiet.run([sys.executable, '-c', ask], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
 def choose(kind, several):
@@ -67,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
             if not f.exists():
                 raise LookupError('Not found')
             self.reply(f.read_bytes(), kind={'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}[f.suffix])
+        elif parts == ['folder']:
+            self.reply(storage.where())
         elif parts[0] in TOOLS:
             TOOLS[parts[0]].get(self, parts[1:])
         else:
@@ -82,7 +92,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError('Send JSON or a file')
         if parts == ['choose']:
             data = json.loads(body)
-            return self.reply(choose(data['kind'], bool(data['several'])))
+            return self.reply(choose_folder() if data['kind'] == 'folder' else choose(data['kind'], bool(data['several'])))
+        if parts == ['folder']:
+            storage.start(json.loads(body)['folder'])
+            return self.reply({})
         if parts[0] not in TOOLS:
             raise LookupError('Not found')
         TOOLS[parts[0]].post(self, parts[1:], json.loads(body) if kind == 'application/json' else body)

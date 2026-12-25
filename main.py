@@ -17,6 +17,11 @@ def choose(kind, several):
     return list(found or [])
 
 
+def choose_folder():
+    import webview
+    return list(webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER) or [])
+
+
 def export():
     """The installed app starts itself to render one clip. What this prints is shown on the page."""
     try:
@@ -43,7 +48,7 @@ def main():
             pass
         return
     import webview
-    server.choose = choose
+    server.choose, server.choose_folder = choose, choose_folder
     threading.Thread(target=s.serve_forever, daemon=True).start()
     webview.create_window('CreatrTools', address, width=1480, height=940, min_size=(900, 640))
     webview.start()

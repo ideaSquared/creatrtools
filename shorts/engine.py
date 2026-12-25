@@ -450,7 +450,7 @@ def home(video, redo):
     """The video's folder, unless that would lose the user's edits."""
     folder = OUT / Path(video).stem[:60].strip(' .')
     if (folder / 'clips.json').exists() and not redo:
-        raise ValueError(f'"{folder.name}" is done already. Tick "Pick again" to start over, which loses your edits.')
+        raise ValueError(f'"{folder.name}" is done already. Starting over loses your edits to it.')
     return folder
 
 
