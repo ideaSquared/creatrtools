@@ -42,6 +42,7 @@ It brings Python and ffmpeg along. On a PC with an Nvidia card, the app offers t
 | `subtitles.py` | Listens to a video and writes its `.srt` |
 | `downloads.py` | Gets the speech model, and Nvidia's library |
 | `jobs.py` | The queue: one video at a time. Closing the app forgets it |
+| `explorer.py` | Shows a finished file in its folder |
 | `fetch.py`, `quiet.py` | Download a file once; run ffmpeg without a console window |
 | `paths.py` | Where the downloads go: `CreatrTools` in the user's home folder, the folder they chose in the installer, or `CREATRTOOLS_DATA` |
 | `web/` | The page, in CreatrGrid's colours and type |

@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import downloads
+import explorer
 import jobs
 import paths
 import quiet
@@ -95,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
             made = next((i['file'] for i in jobs.items if i['id'] == data['id']), '')
             if not Path(made).is_file():
                 raise LookupError('The file is not there any more')
-            subprocess.Popen(f'explorer /select,"{made}"')          # as one text: explorer has its own way with quotes
+            explorer.show(made)
         else:
             raise LookupError('Not found')
         self.reply({})
