@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Shorts - CreatrTools</title>
+<link rel="stylesheet" href="/web/style.css">
+<style>
+:root { --ground:var(--bg); --panel:var(--surface); --raised:var(--surface-muted); --line:var(--border); --dim:var(--text-muted);
+  --gold:var(--primary); --extraction:var(--success); --death:var(--danger); --title:var(--font) }
+* { box-sizing:border-box }
+html,body { height:100% }
+body { margin:0; background:var(--ground); color:var(--text); font:15px/1.45 var(--font); display:flex; flex-direction:column }
+input,select,button { font:inherit; color:inherit; background:var(--raised); border:1px solid transparent; border-radius:10px; padding:6px 10px }
+input:not([type=checkbox],[type=range]) { background:var(--bg); border-color:var(--line) }
+input[type=checkbox] { width:18px; height:18px; accent-color:var(--gold); vertical-align:-4px; margin:0 6px 0 0 } input[type=range] { padding:0; accent-color:var(--gold); min-width:0 }
+button { cursor:pointer } button:hover { background:var(--line) } button:disabled { opacity:.45; cursor:default }
+:focus-visible { outline:2px solid var(--gold); outline-offset:1px }
+small { color:var(--dim); font-size:13px } .error { color:var(--death) }
+.main { background:var(--primary); border-color:transparent; color:var(--primary-contrast); font-weight:600 } .main:hover { background:var(--primary-hover) }
+header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:10px 20px; background:var(--panel) }
+h1 { font:600 20px var(--title); margin:0 8px 0 0 }
+#project { width:300px } #job { margin-left:auto } summary { cursor:pointer }
+details[open] { flex-basis:100%; order:9 } details form { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:10px 0 4px } #path { width:min(440px,80vw) }
+main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(330px,1.1fr) auto minmax(380px,1.2fr) }
+main > * { min-height:0; padding:16px 20px; display:flex; flex-direction:column }
+.bar { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap }
+#clips,#captions { overflow:auto; flex:1; min-height:0; padding:3px; margin:0 -3px }
+.clip { display:grid; grid-template-columns:auto 1fr; align-items:center; border-radius:6px; padding:0 0 0 10px; margin-bottom:4px }
+.clip:hover { background:var(--panel) } .clip.on { background:var(--raised) }
+.clip button { display:grid; grid-template-columns:72px 1fr; gap:14px; align-items:center; text-align:left; background:none; padding:8px 10px 8px 4px; width:100% }
+.clip img { width:72px; aspect-ratio:9/16; object-fit:cover; background:#000; border-radius:3px; display:block }
+.clip b { font:600 18px/1.2 var(--title); display:block; margin-bottom:4px; overflow-wrap:anywhere } .clip small { display:block }
+.extraction { color:var(--extraction) } .death { color:var(--death) } .done { color:var(--extraction)!important }
+.strength { height:4px; width:120px; background:var(--line); border-radius:2px; margin:6px 0 } .strength i { display:block; height:100%; background:var(--dim); border-radius:2px }
+#stage { background:var(--surface-muted); align-items:stretch; width:calc((100vh - 330px)*.5625 + 40px); min-width:300px }
+canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; display:block; cursor:pointer } #source { display:none }
+.play { display:grid; grid-template-columns:76px 1fr auto; gap:10px; align-items:center; margin-top:10px; font-variant-numeric:tabular-nums }
+.trim { display:grid; grid-template-columns:auto 1fr auto; gap:6px 8px; align-items:center; margin-top:10px } .trim input { width:100%; min-width:0 }
+#name { font:600 22px var(--title); padding:8px 12px; width:100% } .name { display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:12px }
+.look { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; margin-bottom:12px }
+.row { display:grid; grid-template-columns:34px 70px 70px 1fr 32px 32px; gap:5px; padding:2px; border-radius:4px } .row > * { padding:5px 7px; min-width:0 }
+.row input[type=number] { appearance:textfield; padding-inline:6px; font-variant-numeric:tabular-nums; color:var(--dim) }
+.row.unsure input:nth-of-type(3) { border-color:var(--gold) } .hint { grid-column:4; justify-self:start; font-size:13px; padding:2px 8px!important }
+.row.now { background:var(--line) } .row button { padding:0 }
+@media (max-width:1100px) { html,body { height:auto } main { display:block } #stage { width:auto } canvas { max-width:360px; margin:auto } #clips,#captions { max-height:70vh } #job { margin:0 } }
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="lift" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table"/><feFuncG type="table"/><feFuncB type="table"/></feComponentTransfer></filter>
+</defs></svg>
+<script src="/web/nav.js"></script>
+<header>
+  <select id="project" aria-label="Video"></select>
+  <details id="new"><summary>New video</summary>
+    <form><label>Video <input id="path" required placeholder="C:\Users\...\video.mp4"></label><button type="button" data-pick="video" data-into="path">Choose</button>
+      <label>What is it? <select id="pack"></select></label>
+      <label>Clips <input id="count" type="number" min="1" max="30" value="12" style="width:70px"></label>
+      <label><input id="claude" type="checkbox">Let Claude pick (sends transcript, billed)</label>
+      <label><input id="redo" type="checkbox">Pick again (loses edits to this video)</label>
+      <button class="main">Find clips</button><small id="about" style="flex-basis:100%"></small></form></details>
+  <span id="job" role="status"></span>
+</header>
+<main>
+  <nav aria-label="Clips">
+    <div class="bar"><select id="sort" aria-label="Order"><option value="best">Strongest first</option><option value="time">In video order</option></select>
+      <button id="export" class="main">Export ticked clips</button></div>
+    <div id="clips"></div><small id="where" style="overflow-wrap:anywhere; padding-top:8px"></small></nav>
+  <section id="stage"><canvas id="view" width="540" height="960"></canvas><video id="source" preload="auto"></video>
+    <div class="play"><button id="play">Play</button><input id="seek" type="range" min="0" step=".05" value="0" aria-label="Position"><span id="time"></span></div>
+    <div class="trim" title="Seconds. A start below 0, or a later end, makes the clip longer.">
+      <label for="start">Start</label><input id="start" type="number" step=".1"><button id="startHere">Start here</button>
+      <label for="end">End</label><input id="end" type="number" step=".1"><button id="endHere">End here</button></div></section>
+  <section>
+    <div class="name"><input id="name" maxlength="100" aria-label="Title"><button id="copy">Copy title</button></div>
+    <div class="look">
+      <label>Layout <select id="layout"><option value="auto">Auto</option><option value="fill">Fill the screen</option><option value="whole">Whole picture</option></select></label>
+      <label><input id="brighten" type="checkbox">Brighten dark raids</label>
+      <label><input id="mask" type="checkbox">Mask swearing</label>
+      <label id="cardRow"><input id="card" type="checkbox">Show how the raid ended</label></div>
+    <div class="bar"><small>Changes save by themselves. A purple box marks a word it was not sure of.</small><span id="state" role="status"></span></div>
+    <div id="captions"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id), source = $('source'), ctx = $('view').getContext('2d')
+const tiny = el('canvas', {width:54, height:96}), small = tiny.getContext('2d')
+let name = '', words = [], clips = [], done = {}, n = 0, ticked = new Set(), restyled = false, L, swears, timer = 0, saving = Promise.resolve()
+function el(tag, props) { return Object.assign(document.createElement(tag), props) }
+async function api(path, body) {
+  const r = await fetch('/shorts/api/' + path, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
+  const data = await r.json(); if (!r.ok) throw Error(data.error); return data
+}
+function state(text, bad) { $('state').textContent = text; $('state').className = bad ? 'error' : '' }
+
+// ---- the preview: the same layout as picture() in shorts.py, drawn from the original video
+const length = c => c.e - c.s
+const shade = el('img', {src:'/shorts/art/shade.png'}), ending = el('img')
+function table(power) {
+  const v = Array.from({length:86}, (_, i) => { const x = i * 3; return Math.min(1, Math.pow(x / 255, power) * Math.min(1, (x + 2) / 14)).toFixed(4) }).join(' ')
+  document.querySelectorAll('#lift feComponentTransfer > *').forEach(f => f.setAttribute('tableValues', v))
+}
+function draw() {
+  requestAnimationFrame(draw)
+  const c = clips[n]; if (!c || !L || source.readyState < 2) return
+  const t = source.currentTime - c.s
+  if (!source.paused && t >= length(c)) { source.pause(); source.currentTime = c.s }
+  if (document.activeElement !== $('seek') || !source.paused) $('seek').value = t
+  $('time').textContent = `${Math.max(0, t).toFixed(1)} / ${length(c).toFixed(1)}`; $('play').textContent = source.paused ? 'Play' : 'Pause'
+  const k = source.videoHeight / 1080, W = source.videoWidth / k, bright = c.brighten && c.lift !== 1 ? 'url(#lift)' : 'none'
+  const put = (x, y, w, h, X, Y, WW, HH) => ctx.drawImage(source, x * k, y * k, w * k, h * k, X, Y, WW, HH)
+  ctx.setTransform(.5, 0, 0, .5, 0, 0)
+  if (c.layout === 'fill') { ctx.filter = bright; put((W - 607.5) / 2, 0, 607.5, 1080, 0, 0, 1080, 1920) }
+  else {
+    small.filter = 'blur(4px)'; small.drawImage(source, (W - 607.5) / 2 * k, 0, 607.5 * k, 1080 * k, -4, -4, 62, 104)
+    ctx.filter = bright; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(tiny, 0, 0, 1080, 1920); ctx.filter = 'none'
+    const raid = c.layout !== 'whole' && c.raid.some(([a, b]) => a <= t && t <= b)
+    if (raid) {
+      const top = c.hud ? L.hudBottom : 0, down = c.hud ? L.hudTop : L.gameTop, tall = c.hud ? L.hudGame : L.game, high = 1080 - top, wide = high * 1080 / tall
+      if (c.hud) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1080, 1920) }
+      ctx.filter = bright; put((W - wide) / 2, top, wide, high, 0, down, 1080, tall); ctx.filter = 'none'
+      if (c.hud) {
+        ctx.drawImage(shade, 0, 0); ctx.globalCompositeOperation = 'lighten'
+        L.hud.forEach((p, i) => { ctx.filter = `url(#hud${i})`; put(...p.slice(0, 8)) }); ctx.globalCompositeOperation = 'source-over'
+      }
+    } else { const h = 1080 * 1080 / W; put(0, 0, W, 1080, 0, L.squareTop + (1080 - h) / 2, 1080, h) }
+  }
+  ctx.filter = 'none'
+  const since = c.ended && c.card && c.ended.at >= c.s && c.ended.at < c.e - .5 ? t - (c.ended.at - c.s) : -1
+  if (since >= 0 && since < L.cardTime && ending.complete && ending.naturalWidth) {
+    const big = 1 + .12 * Math.max(0, 1 - since / .25) ** 3, w = 1080 * big, h = 1920 * big
+    ctx.globalAlpha = Math.min(1, since / .12, (L.cardTime - since) / .2); ctx.drawImage(ending, 540 - w / 2, 960 - h / 2, w, h); ctx.globalAlpha = 1
+  }
+  caption(c, t)
+  for (const r of document.querySelectorAll('.row')) r.classList.toggle('now', +r.children[1].value <= t && t < +r.children[2].value)
+}
+function spoken([a, b, text], start) {        // the same as spoken() in shorts.py
+  const sizes = text.split(' ').map(w => w.length + 1), all = sizes.reduce((x, y) => x + y)
+  const said = words.filter(([s, e]) => s >= start + a - .05 && e <= start + b + .05).map(w => w[0] - start)
+  return sizes.map((_, i) => i && said.length === sizes.length ? Math.min(Math.max(said[i], a), b) : a + (b - a) * sizes.slice(0, i).reduce((x, y) => x + y, 0) / all)
+}
+function caption(c, t) {
+  const now = c.captions.filter(([a, b]) => a <= t && t < b).pop(); if (!now) return
+  let text = now[2].trim().replace(/\s+/g, ' '); if (!text) return
+  const at = spoken([now[0], now[1], text], c.s).filter(x => x <= t).length - 1
+  if (c.mask) text = text.replace(swears, m => m[0] + '*'.repeat(m.length - 2) + m.at(-1))
+  const size = 116, px = size / 1.2        // the subtitle file's size counts the whole line's height
+  ctx.font = `700 ${px}px Bahnschrift`; ctx.textAlign = 'left'; ctx.lineJoin = 'round'
+  let lines = [text.toUpperCase()]; const wide = s => ctx.measureText(s).width
+  if (wide(lines[0]) > 780) {
+    const w = lines[0].split(' '), ways = w.slice(1).map((_, i) => [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')])
+    if (ways.length) lines = ways.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0]
+  }
+  const end = c.ended && c.card && c.ended.at >= c.s && c.ended.at < c.e - .5 ? c.ended.at - c.s : Infinity
+  const bottom = 1920 - (now[0] < end + L.cardTime && now[1] > end ? L.cardMargin : c.layout === 'fill' ? 560 : 400)
+  let count = 0
+  lines.forEach((s, i) => { const low = bottom - size * (lines.length - 1 - i), y = low - size * .172, left = 510 - wide(s) / 2
+    ctx.strokeStyle = '#060807'; ctx.lineWidth = 16; ctx.strokeText(s, left, y); ctx.fillStyle = '#eceee8'; ctx.fillText(s, left, y)
+    const said = s.split(' '), j = at - count; count += said.length
+    if (j >= 0 && j < said.length) { const x = left + wide(said.slice(0, j).join(' ') + (j ? ' ' : ''))
+      ctx.fillStyle = '#7aa100'; ctx.fillRect(x - 10, low - size - 10, wide(said[j]) + 20, size + 20); ctx.fillStyle = '#0c0e08'; ctx.fillText(said[j], x, y) } })
+}
+function play() { if (source.paused) source.play(); else source.pause() }
+$('play').onclick = $('view').onclick = play
+$('seek').oninput = e => { source.currentTime = clips[n].s + +e.target.value }
+
+// ---- editing
+function read() {
+  const captions = [...document.querySelectorAll('.row')].map(r => [+r.children[1].value, +r.children[2].value, r.children[3].value])
+  return {title:$('name').value, captions, start:+$('start').value, end:+$('end').value, layout:$('layout').value, brighten:$('brighten').checked, mask:$('mask').checked, card:$('card').checked}
+}
+function changed(titleOnly) {        // show it now, save it a moment later
+  if (titleOnly !== true) restyled = true
+  const e = read(); Object.assign(clips[n], {title:e.title.trim() || clips[n].title, captions:e.captions, layout:e.layout, brighten:e.brighten, mask:e.mask, card:e.card}); state('Saving…')
+  clearTimeout(timer); timer = setTimeout(save, 600)
+}
+function save() {
+  clearTimeout(timer); timer = 0
+  const i = n, c = clips[i], where = name, body = read(), trimmed = body.start !== 0 || body.end !== +length(c).toFixed(2), looks = trimmed || restyled
+  restyled = false
+  if (trimmed) state('Trimming…')
+  return saving = saving.then(async () => {
+    try {
+      const got = await api(`project/${encodeURIComponent(where)}/${i + 1}`, body)
+      if (where !== name) return
+      if (trimmed || !timer || i !== n) clips[i] = got
+      if (looks && String(i + 1) in done) done[i + 1] = false
+      if (trimmed && i === n) show(i); else list()
+      state('Saved')
+    } catch (e) { state('Not saved: ' + e.message, true); throw e }
+  }).catch(() => {})
+}
+const settle = () => timer ? save() : saving
+function row([a, b, text]) {
+  const d = el('div', {className:'row'})
+  const go = el('button', {textContent:'▶', title:'Play from here'}), s = el('input', {type:'number', step:.05, min:0, value:a}), e = el('input', {type:'number', step:.05, min:0, value:b})
+  const t = el('input', {value:text}), add = el('button', {textContent:'+', title:'Add a caption after this'}), del = el('button', {textContent:'×', title:'Delete this caption'})
+  s.ariaLabel = 'Start, seconds'; e.ariaLabel = 'End, seconds'; t.ariaLabel = 'Caption'
+  go.onclick = () => { source.currentTime = clips[n].s + +s.value; source.play() }
+  add.onclick = () => { const r = row([+e.value, +(+e.value + .5).toFixed(2), '']); d.after(r); r.children[3].focus() }
+  del.onclick = () => { d.remove(); changed() }
+  d.append(go, s, e, t, add, del); d.oninput = changed
+  for (const h of clips[n].hints || []) if (h.at >= a - .02 && h.at < b && text.includes(h.word)) {
+    d.classList.add('unsure'); t.title = `Not sure of "${h.word}"`
+    for (const x of h.seen) d.append(el('button', {className:'hint', textContent:`${h.word} → ${x} (on screen)`,
+      onclick(ev) { t.value = t.value.replace(h.word, x); ev.target.remove(); changed() }}))
+  }
+  return d
+}
+function show(i) {
+  n = i; const c = clips[i]; source.pause(); source.currentTime = c.s; table(c.lift)
+  $('seek').max = length(c); $('start').value = 0; $('end').value = +length(c).toFixed(2)
+  $('name').value = c.title || ''; $('layout').value = c.layout === 'square' ? 'auto' : c.layout; $('brighten').checked = c.brighten; $('mask').checked = c.mask
+  if (c.ended) ending.src = `/shorts/end/${encodeURIComponent(name)}/${i + 1}?${c.ended.at}`
+  $('card').checked = c.card; $('cardRow').hidden = !c.ended
+  $('captions').replaceChildren(...(c.captions.length ? c.captions : [[0, 1, '']]).map(row)); list()
+}
+const DULL = 'what no how god wait please yes help lets omg wow'.split(' ')
+function reasons(why) {         // why this one was picked, in a few words
+  if (typeof why === 'string') return why
+  const said = why.keywords.filter(w => !DULL.includes(w.replace("'", ''))).slice(0, 3)
+  return [why.loud >= 1.25 && 'loud', why.talking >= .9 && 'nonstop talking', said.length && 'mentions ' + said.join(', ')].filter(Boolean).join(', ')
+}
+function list() {
+  const at = $('clips').scrollTop, top = Math.max(...clips.map(c => c.score || 0)), order = clips.map((_, i) => i)
+  if ($('sort').value === 'time') order.sort((a, b) => clips[a].s - clips[b].s)
+  $('clips').replaceChildren(...order.map(i => {
+    const c = clips[i], d = el('div', {className:'clip' + (i === n ? ' on' : '')}), tick = el('input', {type:'checkbox', checked:ticked.has(i + 1), ariaLabel:`Export ${c.title}`})
+    tick.onchange = () => { tick.checked ? ticked.add(i + 1) : ticked.delete(i + 1); count() }
+    const b = el('button', {onclick:async () => { await settle(); state(''); show(i) }}), info = el('span'), facts = el('small'), kind = c.why?.ending; b.ariaCurrent = i === n
+    const m = Math.floor(c.s / 60), s = String(Math.floor(c.s % 60)).padStart(2, '0')
+    if (kind) facts.append(el('span', {className:kind, textContent:kind === 'death' ? 'Death' : 'Extraction'}), ', ')
+    facts.append(`${Math.round(length(c))} seconds, from ${m}:${s}`)
+    info.append(el('b', {textContent:c.title || c.text.slice(0, 42) + '…'}), facts)
+    if (c.score) { const bar = el('div', {className:'strength', title:'How strong the clip looks next to the best one'}), fill = el('i'); fill.style.width = c.score / top * 100 + '%'; bar.append(fill); info.append(bar) }
+    const why = reasons(c.why); if (why) info.append(el('small', {textContent:why[0].toUpperCase() + why.slice(1)}))
+    if (i + 1 in done) info.append(el('small', {className:done[i + 1] ? 'done' : '', textContent:done[i + 1] ? `Exported as ${i + 1}.mp4` : 'Changed since export'}))
+    b.append(el('img', {src:`/shorts/thumb/${encodeURIComponent(name)}/${i + 1}?${[c.s, c.e, c.layout, c.brighten, L?.look]}`, alt:'', loading:'lazy'}), info)
+    d.append(tick, b); return d
+  })); $('clips').scrollTop = at; count()
+}
+function count() { $('export').textContent = ticked.size ? `Export ${ticked.size} clip${ticked.size > 1 ? 's' : ''}` : 'Export ticked clips'; $('export').disabled = !ticked.size }
+for (const id of ['layout', 'brighten', 'mask', 'card']) $(id).oninput = changed
+for (const id of ['start', 'end']) { $(id).onchange = save; $(id + 'Here').onclick = () => { $(id).value = (source.currentTime - clips[n].s).toFixed(1); save() } }
+$('name').oninput = () => changed(true)
+$('sort').onchange = list
+$('copy').onclick = async () => { await navigator.clipboard.writeText($('name').value); state('Title copied') }
+$('export').onclick = async () => { await settle()
+  try { await api('export/' + encodeURIComponent(name), {clips:[...ticked].sort((a, b) => a - b)}); watch() } catch (e) { say(e.message, true) } }
+
+// ---- videos and long jobs
+async function open(p) {
+  const got = await api('project/' + encodeURIComponent(p)); name = p; clips = got.clips; words = got.words; done = got.exported; ticked.clear()
+  $('where').textContent = 'Saved in ' + got.folder; source.src = '/shorts/source/' + encodeURIComponent(p)
+  if (clips.length) source.onloadedmetadata = () => show(0); else { $('captions').replaceChildren(); list() }
+}
+source.onerror = () => state('The browser cannot play this video. Is the file still there?', true)
+async function refresh(want) {
+  const all = await api('projects'); $('project').replaceChildren(...all.map(p => el('option', {value:p, textContent:p})))
+  if (!all.length) { $('new').open = true; return }
+  $('project').value = all.includes(want) ? want : all[0]; await open($('project').value)
+}
+$('project').onchange = async e => { const p = e.target.value; await settle(); open(p) }
+function say(text, bad) { $('job').textContent = text; $('job').className = bad ? 'error' : '' }
+let kind = ''
+async function watch() {
+  const j = await api('job'); say(j.error || j.text, j.error)
+  if (j.running) { kind = /xport/.test(j.text) || kind; setTimeout(watch, 1500); return }
+  if (kind) { kind = ''; if (j.project === name) { done = (await api('project/' + encodeURIComponent(name))).exported; if (!j.error) ticked.clear(); list() } }
+  else if (j.text === 'Done' && !j.error) refresh(j.project)
+}
+$('new').querySelector('form').onsubmit = async e => { e.preventDefault(); await settle()
+  try { await api('make', {video:$('path').value, pack:$('pack').value, count:+$('count').value, claude:$('claude').checked, redo:$('redo').checked}); $('redo').checked = false; watch() }
+  catch (x) { say(x.message, true) } }
+addEventListener('beforeunload', e => { if (timer) { save(); e.preventDefault() } })
+api('packs').then(all => {
+  $('pack').append(...all.map(p => el('option', {value:p.id, textContent:p.name})))
+  const about = () => $('about').textContent = all.find(p => p.id === $('pack').value).about
+  $('pack').onchange = about; about()
+})
+api('layout').then(x => { L = x; swears = RegExp(x.swears, 'gi')
+  x.hud.forEach((p, i) => document.querySelector('defs').insertAdjacentHTML('beforeend', `<filter id="hud${i}" color-interpolation-filters="sRGB"><feComponentTransfer>${
+    ['R', 'G', 'B'].map(k => `<feFunc${k} type="linear" slope="${p[9]}" intercept="${-p[8] * p[9] / 255}"/>`).join('')}</feComponentTransfer></filter>`))
+  document.fonts.load('700 90px Bahnschrift'); draw() })
+refresh().then(async () => { if ((await api('job')).running) watch() })
+</script>
+</html>

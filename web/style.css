@@ -1,0 +1,29 @@
+/* CreatrGrid's design tokens and basic parts, shared by every page. Light or dark follows the computer. */
+@font-face { font-family:Inter; font-weight:400; src:url(fonts/inter-400.woff2) }
+@font-face { font-family:Inter; font-weight:500; src:url(fonts/inter-500.woff2) }
+@font-face { font-family:Inter; font-weight:600; src:url(fonts/inter-600.woff2) }
+@font-face { font-family:Inter; font-weight:700; src:url(fonts/inter-700.woff2) }
+:root {
+  color-scheme:light dark; --font:Inter,system-ui,"Segoe UI",sans-serif;
+  --bg:light-dark(#f8fafc,#020617); --surface:light-dark(#fff,#0f172a); --surface-muted:light-dark(#f1f5f9,#111a2e); --border:light-dark(#e2e8f0,#334155);
+  --text:light-dark(#0f172a,#f8fafc); --text-muted:light-dark(#5b6b82,#94a3b8); --primary:light-dark(#7c3aed,#a78bfa); --primary-hover:light-dark(#6d28d9,#b9a2fb);
+  --primary-contrast:light-dark(#fff,#020617); --success:light-dark(#15803d,#22c55e); --danger:light-dark(#dc2626,#f87171);
+  --shadow:0 4px 16px light-dark(rgba(15,23,42,.1),rgba(0,0,0,.5));
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--font) }
+h1,h2,h3 { line-height:1.15; letter-spacing:-.02em; margin:0 }
+input,select,button { font:inherit; color:inherit; background:var(--surface-muted); border:1px solid var(--border); border-radius:10px; padding:7px 12px }
+button { cursor:pointer; font-weight:600 } button:hover { background:var(--border) } button:active { translate:0 1px } button:disabled { opacity:.55; cursor:not-allowed }
+.main { background:var(--primary); border-color:transparent; color:var(--primary-contrast) } .main:hover { background:var(--primary-hover) }
+input[type=range] { padding:0; accent-color:var(--primary); width:100% } input[type=checkbox],input[type=radio] { width:18px; height:18px; margin:0 8px 0 0; accent-color:var(--primary); vertical-align:-4px }
+input[type=color] { padding:3px; width:52px; height:36px }
+:focus-visible { outline:2px solid var(--primary); outline-offset:1px }
+small,.muted { color:var(--text-muted); font-size:13px } .error { color:var(--danger) }
+[hidden] { display:none!important }
+.top { display:flex; align-items:center; gap:4px; padding:8px 20px; background:var(--surface); border-bottom:1px solid var(--border) }
+.top a { color:var(--text-muted); text-decoration:none; font-weight:500; padding:6px 12px; border-radius:10px }
+.top a:hover { background:var(--surface-muted) } .top a[aria-current] { background:var(--surface-muted); color:var(--text); font-weight:600 }
+.top .brand { display:flex; align-items:center; gap:10px; color:var(--text); font-weight:700; font-size:18px; letter-spacing:-.02em; padding-left:0; margin-right:12px; background:none!important } .top img { width:26px; height:26px; display:block }
+dialog { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow); padding:24px; max-width:min(860px,94vw) } dialog::backdrop { background:rgba(2,6,23,.6) }
+@media (prefers-reduced-motion:reduce) { * { transition:none!important; animation:none!important } }

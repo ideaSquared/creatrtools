@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+render-queue.txt
+names.txt
+*.onnx
+*.mp4
+*.jpg
