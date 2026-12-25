@@ -1,5 +1,6 @@
 import sys, unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -37,6 +38,12 @@ class Moments(unittest.TestCase):
         words = [dict(w=f' w{i}', s=i / 2, e=i / 2 + .4) for i in range(8)] + [dict(w=' what', s=30, e=30.5)]
         levels = [-30] * 100; levels[4:8] = [0] * 4
         self.assertEqual(moments.subtitles(words, levels), [[0, 2, 'w0 w1 w2 w3'], [2, 4.1, 'w4 w5 w6 w7!'], [30, 30.7, 'what']])
+
+    def test_a_shout_is_not_marked_in_the_middle_of_a_sentence(self):
+        words = [dict(w=' ' + w, s=i / 2, e=i / 2 + .5) for i, w in enumerate('what is wrong here with my ping today, oh my god'.split())]
+        self.assertEqual([t for _, _, t in moments.subtitles(words, [-30] * 40 + [0] * 4 + [-30] * 100)][:1], ['what is wrong here'])
+        with mock.patch.object(moments, 'excitement', return_value=np.full(200, 9.0)):
+            self.assertEqual([t for _, _, t in moments.subtitles(words, [])], ['what is wrong here', 'with my ping today!', 'oh my god!'])
 
     def test_captions_split_where_a_reader_would(self):
         def cut(text):

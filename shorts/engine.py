@@ -30,11 +30,11 @@ LEFT = 8                                # cut nothing if less than this would be
 CARD_MARGIN = 285                       # captions go lower while it is up
 # Sound: less rumble, shouts and gunfire brought nearer to talking, then the loudness YouTube plays at, with peaks kept off the limit.
 SOUND = 'highpass=f=70,acompressor=threshold=-24dB:ratio=4:attack=8:release=200:knee=6,loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000'
-LOOK = 5                                # raise this when finished clips would look different, so that old exports are marked
+LOOK = 6                                # raise this when finished clips would look different, so that old exports are marked
 SWEARS = re.compile(r"\b(?:(?:mother)?fuck\w*|(?:bull)?shit\w*|bitch\w*|cunts?|dick(?:s|head\w*)?|cock(?:s|sucker\w*)?|pussy|pussies|"
-                    r"assholes?|bastards?|twats?|wank\w*)\b", re.I)
+                    r"assholes?|bastards?|twats?|wank\w*)\b|\b[a-z]+\*{2,}\w*", re.I)       # the last: the speech model writes some as f***ing
 BLEEP = 0.06                            # a bleep starts this much before the word, in seconds, and ends this much after
-LONG_LOOK = 1                           # the same as LOOK, for the long video
+LONG_LOOK = 2                           # the same as LOOK, for the long video
 LONG_STYLE = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1920
@@ -368,7 +368,7 @@ def name(clip, words, pack):
     """A title for the clip, from what is said in it."""
     inside = [w for w in words if w['s'] >= clip['s'] - 0.01 and w['e'] <= clip['e'] + 0.01
               and not any(a <= w['s'] - clip['s'] < b for a, b in cuts(clip))]
-    return mask(titles.title(inside, clip['why']['ending'], pack.telling))
+    return mask(titles.title(inside, clip['why']['ending'], pack.telling, moments.usual(words)))
 
 
 def whole_thumbnail(video, clip):
