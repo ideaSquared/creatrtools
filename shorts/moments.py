@@ -53,8 +53,12 @@ def score(sents, excite, endings=(), exciting=frozenset()):
             dict(ending=kind, loud=round(loud, 2), keywords=hits, talking=round(talking, 2)))
 
 
-def pick(sents, excite, count, endings=(), exciting=frozenset()):
-    """The best `count` clips that do not overlap, best first. Each starts and ends on a sentence."""
+def apart(a, others):
+    return all(a['e'] <= c['s'] or a['s'] >= c['e'] for c in others)
+
+
+def pick(sents, excite, count, endings=(), exciting=frozenset(), taken=()):
+    """The best `count` clips that do not overlap each other or those taken, best first. Each starts and ends on a sentence."""
     options = []
     for i in range(len(sents)):
         for j in range(i, len(sents)):
@@ -67,7 +71,7 @@ def pick(sents, excite, count, endings=(), exciting=frozenset()):
                                     text=' '.join(s['text'] for s in sents[i:j + 1])))
     chosen = []
     for o in sorted(options, key=lambda o: -o['score']):
-        if len(chosen) < count and all(o['e'] <= c['s'] or o['s'] >= c['e'] for c in chosen):
+        if len(chosen) < count and apart(o, chosen) and apart(o, taken):
             chosen.append(o)
     return chosen
 

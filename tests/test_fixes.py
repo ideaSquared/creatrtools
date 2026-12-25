@@ -2,6 +2,8 @@ import json, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from shorts import api, engine, fixes
 
@@ -37,9 +39,9 @@ class Fixes(unittest.TestCase):
 
     def test_a_new_video_gets_the_remembered_ones_and_picking_again_does_not_do_them_twice(self):
         fixes.remember('glut', 'bombo glut')
-        pack = mock.Mock(listen='', id='any', find=lambda video: [])
-        with mock.patch.object(engine, 'read_audio'), mock.patch.object(engine, 'loudness', return_value=[-30.0]), mock.patch.object(engine, 'NAMES', self.at / 'none'), \
-                mock.patch.object(engine, 'transcribe', return_value=said('me glut')) as heard:
+        pack = mock.Mock(listen='', id='any', find=lambda *part: [])
+        with mock.patch.object(engine, 'read_audio', return_value=np.zeros(engine.RATE * 2)), mock.patch.object(engine, 'length', return_value=2), mock.patch.object(engine, 'NAMES', self.at / 'none'), \
+                mock.patch.object(engine, 'listener', return_value=lambda sound, far: said('me glut')) as heard:
             for _ in range(2):
                 words = engine.analyse('v.mp4', self.at, pack, lambda t: None)[0]
                 self.assertEqual([w['w'] for w in words], [' me', ' bombo', ' glut'])
@@ -68,6 +70,7 @@ class Fixes(unittest.TestCase):
         page, seen = mock.Mock(), dict(hud=False, raid=[], lift=1)
         with mock.patch.object(engine.packs, 'load', return_value=mock.Mock(examine=lambda *a: seen, telling={})):
             api.post(page, ['api', 'project', 'v', 'short'], dict(start=2, end=8))
+            page.reply.assert_called_with(dict(n=2))
             for a, b in ((2, 4), (0, 200), (-1, 8), (40, 60), (float('nan'), 8)):
                 with self.assertRaises(ValueError):
                     api.post(page, ['api', 'project', 'v', 'short'], dict(start=a, end=b))

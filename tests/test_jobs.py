@@ -24,6 +24,21 @@ class Queue(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual((first['state'], bad['state'], bad['error'], last['state'], done), ('done', 'failed', 'no', 'done', ['last']))
 
+    def test_an_export_does_not_wait_for_a_long_job_and_moving_waits_for_both(self):
+        go, order = threading.Event(), []
+        jobs.start('t', '', lambda: (go.wait(5), order.append('long')), 'make')
+        short = jobs.start('t', '', lambda: order.append('export'), 'export')
+        jobs.start('t', '', lambda: order.append('move'), 'move')
+        after = jobs.start('t', '', lambda: order.append('export after'), 'export')
+        until = time.time() + 5
+        while short['running'] and time.time() < until:
+            time.sleep(0.01)
+        self.assertEqual((order, after['state']), (['export'], 'waiting'))
+        go.set()
+        while jobs.busy() and time.time() < until:
+            time.sleep(0.01)
+        self.assertEqual(order, ['export', 'long', 'move', 'export after'])
+
 
 if __name__ == '__main__':
     unittest.main()

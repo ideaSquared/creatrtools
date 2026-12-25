@@ -24,7 +24,7 @@ h1 { font:600 20px var(--title); margin:0 8px 0 0 }
 .empty #empty { display:block } .empty :is(#main,#line,#part,#strip,#project,#upload) { display:none }
 dialog { width:min(560px,94vw) } dialog h2 { font-size:22px; margin-bottom:16px } dialog h3 { font-size:15px; margin:20px 0 4px } dialog p { margin:0 0 10px } dialog .error:empty { display:none } .buttons { display:flex; justify-content:flex-end; gap:10px; margin-top:22px }
 #files { list-style:none; margin:0 0 10px; padding:0; max-height:34vh; overflow:auto } #files li { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:center; background:var(--raised); border-radius:10px; padding:10px 8px 10px 14px; margin-bottom:6px } #files b { font-weight:600; overflow-wrap:anywhere } #files li > button { background:none; padding:2px 10px } #files .error { grid-column:1/-1; font-size:14px } #files .error button { margin-left:8px; padding:2px 10px; color:var(--text); background:var(--line) }
-fieldset { border:0; padding:0; margin:20px 0 14px } legend { font-weight:600; padding:0; margin-bottom:8px } #packs { display:grid; grid-template-columns:1fr 1fr; gap:10px } #packs label { display:block; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer } #packs label:has(:checked) { border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold) } #packs label:has(:focus-visible) { outline:2px solid var(--gold); outline-offset:2px } #packs input { position:absolute; opacity:0 } #packs b { display:block } #packs small { display:block; line-height:1.4; margin-top:2px }
+fieldset { border:0; padding:0; margin:20px 0 14px } legend { font-weight:600; padding:0; margin-bottom:8px } .choices { display:grid; grid-template-columns:1fr 1fr; gap:10px } .choices label { display:block; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer } .choices label:has(:checked) { border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold) } .choices label:has(:focus-visible) { outline:2px solid var(--gold); outline-offset:2px } .choices input { position:absolute; opacity:0 } .choices b { display:block } .choices small { display:block; line-height:1.4; margin-top:2px }
 #kept-in { overflow-wrap:anywhere } .field > select { width:100%; min-width:0 } .field { display:grid; grid-template-columns:180px minmax(0,1fr); gap:12px; align-items:center; margin-top:12px } .field input[type=number] { width:80px } #paste ol { padding-left:20px; margin:0 } #paste li { margin-bottom:12px } #paste textarea { display:block; width:100%; margin-top:6px }
 #queue { order:10; flex-basis:100%; list-style:none; margin:0; padding:0; max-height:30vh; overflow:auto } #queue:empty { display:none }
 #queue li { display:flex; gap:12px; align-items:center; padding:5px 0; border-top:1px solid var(--line) } #queue b { overflow-wrap:anywhere } #queue button { padding:3px 10px } #queue small { flex:1 }
@@ -54,7 +54,7 @@ canvas { width:100%; flex:1; min-height:0; object-fit:contain; display:block; cu
 .long #stage { width:min(56vw,calc((100vh - 430px)*1.7778 + 40px)) } .long :is(.trim,.name,.look > :not(#maskRow)) { display:none!important }
 .row { display:grid; grid-template-columns:58px 1fr 32px 32px; gap:5px; padding:2px; border-radius:4px } .row > * { padding:5px 7px; min-width:0 }
 .row input[type=number] { appearance:textfield; padding-inline:6px; font-variant-numeric:tabular-nums; color:var(--dim) }
-.row.unsure input:nth-of-type(3) { border-color:var(--gold) } .times .row { grid-template-columns:58px 70px 70px 1fr 32px 32px } main:not(.times) .row input[type=number] { display:none } .row.picked { background:color-mix(in srgb,var(--gold) 30%,transparent) } .row > button:first-child { font-variant-numeric:tabular-nums; font-size:13px; color:var(--dim); touch-action:none }
+.row.unsure input:nth-of-type(3) { border-color:var(--gold) } .times .row { grid-template-columns:58px 70px 70px 1fr 32px 32px } main:not(.times) .row input[type=number] { display:none } .stream.long :is(#maskRow,.check,#fixes) { display:none!important } .stream.long .row { grid-template-columns:58px 1fr } .stream.long .row > :nth-child(n+5) { display:none } .stream.long .row > :nth-child(4) { background:none; border-color:transparent } .row.picked { background:color-mix(in srgb,var(--gold) 30%,transparent) } .row > button:first-child { font-variant-numeric:tabular-nums; font-size:13px; color:var(--dim); touch-action:none }
 .times .hint { grid-column:4 } .hint { grid-column:2; justify-self:start; font-size:13px; padding:2px 8px!important }
 .check { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-bottom:8px } #fixes > div { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; background:var(--raised); border-radius:8px; padding:6px 10px; margin-bottom:6px }
 #fixes button { background:var(--line); padding:3px 10px } #kept span { display:inline-flex; gap:6px; align-items:center; margin:6px 10px 0 0 } #kept button { padding:0 8px }
@@ -76,7 +76,7 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
   <ul id="queue" aria-label="Queue"></ul>
 </header>
 <section id="empty"><h2>Upload your first video</h2>
-  <p>You get it back with subtitles, and with the best moments picked out as shorts. It all happens on this computer.</p>
+  <p>Subtitle a video you edited, or cut shorts from a whole stream. It all happens on this computer.</p>
   <div id="styleFirst"></div>
   <button class="main" data-pick="video">Choose a video</button></section>
 
@@ -84,16 +84,24 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
   <h2 id="newTitle">Upload video</h2>
   <ul id="files"></ul>
   <button type="button" data-pick="video">Add another</button>
-  <fieldset><legend>What is it?</legend><div id="packs"></div></fieldset>
-  <details><summary>More options</summary>
-    <label class="field"><span>Shorts to recommend</span><input id="count" type="number" min="1" max="30" value="12"></label>
-    <label class="field" id="speech"><span>Subtitles</span><select id="faster"><option value="">Best (1.6 GB download, once)</option><option value="1">Faster, more mistakes (0.5 GB, once)</option></select></label>
+  <fieldset><legend>What do you want to do?</legend><div class="choices">
+    <label><input type="radio" name="stream" value="" checked><b>Subtitle my edited video</b><small>You get the whole video with subtitles, and a subtitle file.</small></label>
+    <label><input type="radio" name="stream" value="1"><b>Cut shorts from a stream</b><small>For a full VOD, even of hours. It finds the best moments, and you choose.</small></label></div></fieldset>
+  <fieldset><legend>What is it?</legend><div id="packs" class="choices"></div></fieldset>
+  <details id="more"><summary>More options</summary>
+    <label class="field" id="speech"><span>Subtitles</span><select id="faster"><option value="">Best (1.6 GB download, once)</option><option value="1">Faster, more mistakes (0.5 GB, once)</option></select></label></details>
+  <p id="newError" class="error" role="alert"></p>
+  <div class="buttons"><button type="button" class="close">Cancel</button><button class="main" id="add">Start</button></div></form></dialog>
+
+<dialog id="find" aria-labelledby="findTitle"><form>
+  <h2 id="findTitle">Find shorts</h2><p><small>They are added to the ones you have. Nothing is exported until you tick it.</small></p>
+    <label class="field"><span>How many?</span><input id="count" type="number" min="1" max="30" value="12"></label>
     <label class="field"><span>Who recommends them?</span><select id="picker"><option value="">This app (free, offline)</option><option value="paste">Your own Claude (copy and paste, any plan)</option><option value="key">Claude, by itself (API key, billed to you)</option></select></label>
     <div id="keyBox" hidden><label class="field"><span>Anthropic API key</span><input id="key" type="password" autocomplete="off"></label>
       <small><a href="https://support.claude.com/en/articles/8114531-i-created-a-claude-console-organization-how-do-i-start-using-the-claude-api" target="_blank">1. Set up an account</a> <a href="https://platform.claude.com/settings/keys" target="_blank">2. Get a key</a></small></div>
-    <small id="credits" hidden>Sends the transcript to Anthropic. Max, Ultra and Team plans <a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans" target="_blank">include monthly API credits</a>, which you have to claim.</small></details>
-  <p id="newError" class="error" role="alert"></p>
-  <div class="buttons"><button type="button" class="close">Cancel</button><button class="main" id="add">Start</button></div></form></dialog>
+    <small id="credits" hidden>Sends the transcript to Anthropic. Max, Ultra and Team plans <a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans" target="_blank">include monthly API credits</a>, which you have to claim.</small>
+  <p id="findError" class="error" role="alert"></p>
+  <div class="buttons"><button type="button" class="close">Cancel</button><button class="main">Find shorts</button></div></form></dialog>
 
 <dialog id="paste" aria-labelledby="pasteTitle"><form>
   <h2 id="pasteTitle">Ask your Claude</h2><p id="pasteFor"></p>
@@ -132,7 +140,7 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
       <label id="maskRow"><input id="mask" type="checkbox">Hide swearing (captions and sound)</label>
       <label id="cardRow"><input id="card" type="checkbox">Show how the raid ended</label>
       <label id="cutRow"><input id="cut" type="checkbox">Cut out long menus</label></div>
-    <div class="bar"><small>Changes save by themselves. Click a time to play from there. A purple box marks a word it was not sure of, and a caption with ! is shown big in the whole video.</small><span id="state" role="status"></span></div>
+    <div class="bar"><small><span id="help"></span></small><span id="state" role="status"></span></div>
     <div class="check" id="check"><button id="next">Next unsure word</button><small><span id="unsure"></span> In a caption, Enter goes to the next one and Shift+Enter plays it again.</small>
       <label><input id="times" type="checkbox">Edit the times</label>
       <details id="kept"><summary>Remembered words</summary><div></div></details></div>
@@ -142,7 +150,7 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
 <div id="line" title="The whole video. Drag to choose a part, click a short to open it"><div id="chosenPart" hidden></div><div id="head"></div></div>
 <div id="part"><span id="partText"></span><button id="make" class="main" hidden>Make a short</button><button id="unpick" hidden>Clear</button></div>
 <section id="strip">
-  <div class="bar"><small><span id="where"></span> <button id="folder">Open the folder</button></small><button id="dropped" hidden></button>
+  <div class="bar"><small><span id="where"></span> <button id="folder">Open the folder</button></small><button id="goOn" class="main" hidden>Carry on</button><button id="findMore">Find shorts in this</button><button id="moreShorts" hidden></button><button id="dropped" hidden></button>
     <select id="sort" aria-label="Order"><option value="best">Strongest first</option><option value="time">In video order</option></select>
     <button id="export" class="main">Export ticked videos</button></div>
   <div id="clips"></div></section>
@@ -150,7 +158,7 @@ input[type=color] { padding:2px; width:40px; height:30px; margin-right:6px; vert
 const $ = id => document.getElementById(id), source = $('source')
 let ctx = $('view').getContext('2d')
 const tiny = el('canvas', {width:54, height:96}), small = tiny.getContext('2d')
-let name = '', words = [], clips = [], done = {}, n = 0, ticked = new Set(), restyled = false, L, swears, timer = 0, saving = Promise.resolve()
+let name = '', words = [], clips = [], done = {}, n = 0, ticked = new Set(), restyled = false, stream = false, project = {}, L, swears, timer = 0, saving = Promise.resolve()
 function el(tag, props) { return Object.assign(document.createElement(tag), props) }
 async function api(path, body) {
   const r = await fetch('/shorts/api/' + path, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
@@ -159,7 +167,7 @@ async function api(path, body) {
 function state(text, bad) { $('state').textContent = text; $('state').className = bad ? 'error' : '' }
 
 // ---- the preview: the same layout as picture() in shorts.py, drawn from the original video
-const length = c => c.e - c.s, clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+const length = c => c.e - c.s, two = x => String(Math.floor(x)).padStart(2, '0'), clock = t => t < 3600 ? `${Math.floor(t / 60)}:${two(t % 60)}` : `${Math.floor(t / 3600)}:${two(t / 60 % 60)}:${two(t % 60)}`
 const cuts = c => c.cut && c.menus || [], left = c => cuts(c).reduce((x, [a, b]) => x - (b - a), length(c))       // the menus that are cut out, and how long the clip is without them
 const gone = (c, t) => cuts(c).find(([a, b]) => a <= t && t < b)
 const shade = el('img', {src:'/shorts/art/shade.png'}), ending = el('img')
@@ -181,7 +189,7 @@ function draw() {
   $('time').textContent = skip ? 'Cut out' : c.whole ? `${clock(t)} / ${clock(c.e)}` : `${Math.max(0, t).toFixed(1)} / ${length(c).toFixed(1)}`; $('play').textContent = source.paused ? 'Play' : 'Pause'
   const k = source.videoHeight / 1080, W = source.videoWidth / k, bright = c.brighten && c.lift !== 1 ? 'url(#lift)' : 'none'
   const put = (x, y, w, h, X, Y, WW, HH) => ctx.drawImage(source, x * k, y * k, w * k, h * k, X, Y, WW, HH)
-  if (c.whole) { ctx.setTransform(.5, 0, 0, .5, 0, 0); ctx.fillRect(0, 0, 1920, 1080); const h = Math.min(1080, 1920 / W * 1080), w = W * h / 1080; ctx.drawImage(source, 960 - w / 2, 540 - h / 2, w, h); subtitle(c, t); return mark(c, t) }
+  if (c.whole) { ctx.setTransform(.5, 0, 0, .5, 0, 0); ctx.fillRect(0, 0, 1920, 1080); const h = Math.min(1080, 1920 / W * 1080), w = W * h / 1080; ctx.drawImage(source, 960 - w / 2, 540 - h / 2, w, h); if (stream) near(c, t); else subtitle(c, t); return mark(c, t) }
   ctx.setTransform(.5, 0, 0, .5, 0, 0)
   if (c.layout === 'fill') { ctx.filter = bright; put((W - 607.5) / 2, 0, 607.5, 1080, 0, 0, 1080, 1920) }
   else {
@@ -206,7 +214,15 @@ function draw() {
   }
   caption(c, t); mark(c, t)
 }
-let frame = 0
+let frame = 0, shownFrom = 0, shownTo = 0
+function near(c, t, again) {        // a stream has thousands of lines: show those around the moment on screen
+  if (!again && (dragged || (!shownFrom || t >= shownFrom + 15) && t < shownTo - 15)) return
+  shownFrom = Math.max(0, t - 60); shownTo = t + 120
+  const lines = c.captions.filter(x => x[1] > shownFrom && x[0] < shownTo), rows = lines.map(row)
+  for (const r of rows) r.children[3].readOnly = true
+  $('captions').replaceChildren(...rows.length ? rows : [el('small', {textContent:project.going && t > project.upto - 60 ? 'This part has not been listened to yet.' : 'Nothing is said here.'})])
+  rows[lines.findIndex(x => x[1] > t)]?.scrollIntoView({block:'center'}); pick(part)
+}
 function mark(c, t) {        // the caption being said, a few times a second: a long video has hundreds
   if (frame++ % 10) return
   for (const r of document.querySelectorAll('.row')) {
@@ -287,6 +303,7 @@ function changed(titleOnly) {        // show it now, save it a moment later
 }
 function save() {
   clearTimeout(timer); timer = 0
+  if (stream && n < 0) return saving
   const i = n, c = clips[i], where = name, body = read(), trimmed = body.start !== 0 || body.end !== +length(c).toFixed(2), looks = trimmed || restyled
   restyled = false
   if (trimmed) state('Trimming…')
@@ -384,7 +401,9 @@ function show(i) {
   if (c.ended) ending.src = `/shorts/end/${encodeURIComponent(name)}/${i + 1}?${c.ended.at}`
   $('card').checked = c.card; $('cardRow').hidden = !c.ended
   $('cut').checked = c.cut; $('cutRow').hidden = !c.menus?.length
-  $('captions').replaceChildren(...(c.captions.length ? c.captions : [[0, 1, '']]).map(row)); counted(); list(); pick(part)
+  $('help').textContent = !c.whole ? 'Changes save by themselves. Click a time to play from there. A purple box marks a word it was not sure of.' : stream ? 'What is said around this moment. Drag down the times to choose a part for a short.' : 'Changes save by themselves. Click a time to play from there. A purple box marks a word it was not sure of, and a caption with ! is shown big.'
+  if (stream && c.whole) near(c, source.currentTime, true); else { $('captions').replaceChildren(...(c.captions.length ? c.captions : [[0, 1, '']]).map(row)); counted() }
+  list(); pick(part)
 }
 const DULL = 'what no how god wait please yes help lets omg wow'.split(' ')
 function reasons(why) {         // why this one was picked, in a few words
@@ -395,10 +414,14 @@ function reasons(why) {         // why this one was picked, in a few words
 function list() {
   const at = $('clips').scrollLeft, top = Math.max(...clips.map(c => c.score || 0)), order = clips.map((_, i) => i)
   if ($('sort').value === 'time') order.sort((a, b) => clips[a].s - clips[b].s)
+  const strong = clips.filter(c => c.score && !c.dropped).map(c => c.score).sort((a, b) => b - a), least = project.count && !allMoments ? strong[project.count - 1] || 0 : 0
+  const weak = i => clips[i].score < least && !clips[i].yours && !(i + 1 in done) && !ticked.has(i + 1) && i !== n, held = order.filter(i => weak(i) && !clips[i].dropped).length
+  $('moreShorts').hidden = !held && !allMoments; $('moreShorts').textContent = allMoments ? 'Only the strongest' : `Show ${held} more`
+  $('findMore').textContent = clips.some(c => !c.yours) ? 'Find more shorts' : 'Find shorts in this'; $('findMore').disabled = !!project.going
   const hidden = clips.filter(c => c.dropped).length; $('dropped').hidden = !hidden; $('dropped').textContent = showDropped ? 'Hide dropped' : `Show ${hidden} dropped`
-  const shown = [-1, ...order.filter(i => showDropped || !clips[i].dropped)]
+  const shown = [-1, ...order.filter(i => !weak(i) && (showDropped || !clips[i].dropped))]
   document.querySelectorAll('#line button').forEach(b => b.remove())
-  $('line').prepend(...order.filter(i => !clips[i].dropped).map(i => { const c = clips[i], b = el('button', {className:(c.yours ? 'yours' : '') + (i === n ? ' on' : ''), title:c.title, ariaLabel:`Open ${c.title}`, onclick:e => { if (!e.detail) go(i) }})
+  $('line').prepend(...order.filter(i => !weak(i) && !clips[i].dropped).map(i => { const c = clips[i], b = el('button', {className:(c.yours ? 'yours' : '') + (i === n ? ' on' : ''), title:c.title, ariaLabel:`Open ${c.title}`, onclick:e => { if (!e.detail) go(i) }})
     b.dataset.i = i; b.style.left = c.s / clips[-1].e * 100 + '%'; b.style.width = length(c) / clips[-1].e * 100 + '%'; return b }))
   $('clips').replaceChildren(...shown.map(i => {
     const c = clips[i], d = el('div', {className:'clip' + (i === n ? ' on' : '') + (c.whole ? ' video' : '') + (c.dropped ? ' dropped' : '')}), acts = el('div', {className:'acts'}), tick = el('input', {type:'checkbox', checked:ticked.has(i + 1), ariaLabel:`Export ${c.title}`}), file = i < 0 ? 'long.mp4' : `${i + 1}.mp4`
@@ -406,20 +429,21 @@ function list() {
     const b = el('button', {className:'open', onclick:() => go(i)}), info = el('span'), facts = el('small'), kind = c.why?.ending; b.ariaCurrent = i === n
     if (kind) facts.append(el('span', {className:kind, textContent:kind === 'death' ? 'Death' : 'Extraction'}), ', ')
     if (!c.whole) facts.append(c.yours ? 'Yours, ' : 'Recommended, ')
-    facts.append(c.whole ? `${clock(c.e)} long, exports with a subtitle file` : `${Math.round(left(c))} seconds, from ${clock(c.s)}`)
+    facts.append(c.whole ? stream ? `${clock(c.e)} long` + (project.going ? `, listened to ${clock(project.upto)}` : '') : `${clock(c.e)} long, exports with a subtitle file` : `${Math.round(left(c))} seconds, from ${clock(c.s)}`)
     info.append(el('b', {textContent:c.title || c.text.slice(0, 42) + '…'}), facts)
     if (c.score) { const bar = el('div', {className:'strength', title:'How strong the clip looks next to the best one'}), fill = el('i'); fill.style.width = c.score / top * 100 + '%'; bar.append(fill); info.append(bar) }
     const why = c.why && reasons(c.why); if (why) info.append(el('small', {textContent:why[0].toUpperCase() + why.slice(1)}))
     if (i + 1 in done) info.append(el('small', {className:done[i + 1] ? 'done' : '', textContent:done[i + 1] ? `Exported as ${file}` : 'Changed since export'}))
     b.append(el('img', {src:`/shorts/thumb/${encodeURIComponent(name)}/${i + 1}?${[c.s, c.e, c.layout, c.brighten, L?.look]}`, alt:'', loading:'lazy'}), info)
-    d.append(tick, b, acts)
+    if (stream && i < 0) tick.style.visibility = 'hidden'; d.append(tick, b, acts)
     if (!c.whole) acts.append(el('button', {className:'small', textContent:c.dropped ? 'Keep' : 'Drop', onclick:() => drop(i, !c.dropped)}))
     if (i + 1 in done) acts.append(el('button', {className:'small', textContent:'Watch', title:`Open ${file}`, onclick:() => api(`open/${encodeURIComponent(name)}/${i + 1}`, {}).catch(e => say(e.message, true))}))
     return d
   })); $('clips').scrollLeft = at; count()
 }
 async function go(i) { await settle(); state(''); show(i) }
-let showDropped = false
+let showDropped = false, allMoments = false
+$('moreShorts').onclick = () => { allMoments = !allMoments; list() }
 $('dropped').onclick = () => { showDropped = !showDropped; list() }
 $('back').onclick = () => go(-1)
 async function drop(i, dropped) {
@@ -434,7 +458,7 @@ function pick(p) {
   part = p; const all = clips[-1].e, long = p ? p[1] - p[0] : 0, ok = long >= 3 && long <= 180
   $('chosenPart').hidden = $('unpick').hidden = !p; $('make').hidden = !ok
   if (p) { $('chosenPart').style.left = p[0] / all * 100 + '%'; $('chosenPart').style.width = long / all * 100 + '%' }
-  $('partText').textContent = !p ? 'Drag across the bar above, or down the times of the subtitles, to make a short of your own.' : `${clock(p[0])} to ${clock(p[1])}, ${Math.round(long)} seconds.` + (ok ? '' : ' A short is 3 to 180 seconds long.')
+  $('partText').textContent = !p ? stream ? 'Click the bar above to go somewhere, then drag down the times of what is said to make a short of your own.' : 'Drag across the bar above, or down the times of the subtitles, to make a short of your own.' : `${clock(p[0])} to ${clock(p[1])}, ${Math.round(long)} seconds.` + (ok ? '' : ' A short is 3 to 180 seconds long.')
   if (n < 0) for (const r of document.querySelectorAll('.row')) r.classList.toggle('picked', !!p && +r.children[1].value < p[1] - .01 && +r.children[2].value > p[0] + .01)
 }
 const fit = ([a, b]) => { const all = clips[-1].captions, x = all.find(c => c[0] < a && a < c[1]), y = all.find(c => c[0] < b && b < c[1]); return [x ? x[0] : a, y ? y[1] : b] }        // no caption cut in two
@@ -461,7 +485,8 @@ $('make').onclick = async () => {
   await settle(); const where = name, [start, end] = part; $('make').disabled = true; $('partText').textContent = 'Making the short…'
   try {
     const got = await api(`project/${encodeURIComponent(where)}/short`, {start, end}); if (where !== name) return
-    clips.push(got); part = null; show(clips.length - 1); $('clips').querySelector('.on').scrollIntoView({block:'nearest', inline:'nearest'})
+    await grow(); if (where !== name) return
+    part = null; show(got.n - 1); $('clips').querySelector('.on').scrollIntoView({block:'nearest', inline:'nearest'})
   } catch (e) { pick(part); say(e.message, true) } finally { $('make').disabled = false }
 }
 $('times').onchange = () => $('main').classList.toggle('times', $('times').checked)
@@ -475,13 +500,19 @@ $('export').onclick = async () => { await settle()
   try { await api('export/' + encodeURIComponent(name), {clips:[...ticked].sort((a, b) => a - b)}); watch() } catch (e) { say(e.message, true) } }
 
 // ---- videos and long jobs
-function take(got) { clips = got.clips; clips[-1] = whole(got.whole); words = got.words; done = got.exported }
+function take(got) { project = got; stream = got.stream; $('main').classList.toggle('stream', stream); clips = got.clips; clips[-1] = whole(got.whole); words = got.words; done = got.exported }
 async function open(p) {
-  const got = await api('project/' + encodeURIComponent(p)); name = p; take(got); ticked.clear(); $('fixes').replaceChildren()
+  const got = await api('project/' + encodeURIComponent(p)); name = p; allMoments = false; take(got); stopped(); ticked.clear(); $('fixes').replaceChildren()
   $('where').textContent = 'Saved in ' + got.folder; source.src = '/shorts/source/' + encodeURIComponent(p)
   part = null; source.onloadedmetadata = () => show(-1)
 }
-const whole = c => ({...c, whole:true, title:'The video, with subtitles'})        // kept as clips[-1], so that it can be shown, edited and exported like a clip. The server calls it 0
+async function grow() {        // more of the stream has been listened to. What the user is editing stays as it is
+  const where = name, got = await api('project/' + encodeURIComponent(where)); if (where !== name) return
+  project = got; words = got.words; done = got.exported; clips.push(...got.clips.slice(clips.length)); clips[-1] = whole(got.whole); $('seek').max = length(clips[n]); stopped(); list()
+}
+function stopped() { $('goOn').hidden = !project.going || jobs.some(j => j.running && j.kind === 'make' && j.project === name) }        // the app was closed before it was done
+$('goOn').onclick = async () => { try { await api(`project/${encodeURIComponent(name)}/go-on`, {}); watch() } catch (e) { say(e.message, true) } }
+const whole = c => ({...c, whole:true, title:stream ? 'The whole stream' : 'The video, with subtitles'})        // kept as clips[-1], so that it can be shown, edited and exported like a clip. The server calls it 0
 $('folder').onclick = () => api(`open/${encodeURIComponent(name)}/folder`, {})
 source.onerror = () => state('The browser cannot play this video. Is the file still there?', true)
 async function refresh(want, onlyList) {
@@ -491,23 +522,29 @@ async function refresh(want, onlyList) {
 }
 $('project').onchange = async e => { const p = e.target.value; await settle(); open(p) }
 function say(text, bad) { $('job').textContent = text; $('job').className = bad ? 'error' : '' }
-let can = {}, asked, seen = {}, watching = 0        // asked: the prompt the user is taking to their own Claude. seen: how each job was when last looked at
+let jobs = [], can = {}, asked, seen = {}, found = {}, watching = 0        // asked: the prompt the user is taking to their own Claude. seen: how each job was when last looked at
 async function watch() {        // show the queue, and look again for as long as something is in it
   clearTimeout(watching)
-  const all = await api('queue'), news = all.filter(j => seen[j.id] && seen[j.id] !== j.state && !j.running)
+  const all = jobs = await api('queue'), news = all.filter(j => seen[j.id] && seen[j.id] !== j.state && !j.running)
   seen = Object.fromEntries(all.map(j => [j.id, j.state]))
   $('queue').replaceChildren(...all.map(j => {
     const li = el('li'), buttons = [], ready = j.kind === 'prompt' && j.state === 'done'
     if (ready) buttons.push(el('button', {textContent:'Ask your Claude', onclick:() => ask(j)}))
-    if (j.kind === 'make' && j.state === 'done') buttons.push(el('button', {textContent:'Open', onclick:async () => { await settle(); refresh(j.project) }}))
+    if (j.kind === 'make' && j.project && j.project !== name && j.state !== 'waiting') buttons.push(el('button', {textContent:'Open', onclick:async () => { await settle(); refresh(j.project) }}))
     if (j.state !== 'running') buttons.push(el('button', {textContent:j.state === 'waiting' || ready ? 'Remove' : 'Clear', onclick:async () => { try { await api('queue/remove', {id:j.id}) } catch (x) { say(x.message, true) } watch() }}))
-    li.append(el('b', {textContent:(j.kind === 'export' ? 'Export: ' : '') + j.name}), el('small', {className:j.error ? 'error' : '', textContent:j.error || j.note || (ready ? 'Ready for your Claude' : j.text)}), ...buttons); return li
+    li.append(el('b', {textContent:({export:'Export: ', find:'Find shorts: ', prompt:'Find shorts: '}[j.kind] || '') + j.name}), el('small', {className:j.error ? 'error' : '', textContent:j.error || j.note || (ready ? 'Ready for your Claude' : j.text)}), ...buttons); return li
   }))
   if (all.some(j => j.running)) watching = setTimeout(watch, 1500)
+  stopped()
+  for (const j of all) if (j.upto && found[j.id] !== j.upto) {        // another part of a stream has been listened to
+    found[j.id] = j.upto
+    if (!name) await refresh(j.project); else if (j.project === name) await grow(); else await refresh(name, true)
+  }
   for (const j of news) {
     if (j.kind === 'setup') setup()
     if (j.kind === 'move' && !j.error) { keptIn(); if (name) { await settle(); refresh(name) } }
     if (j.kind === 'make' && !j.error) { setup(); await refresh(name || j.project, !!name) }
+    if ((j.kind === 'make' || j.kind === 'find') && j.project === name) await grow()
     if (j.kind === 'export' && j.project === name) { done = (await api('project/' + encodeURIComponent(name))).exported; if (!j.error) ticked.clear(); list() }
   }
 }
@@ -524,7 +561,7 @@ $('move').addEventListener('picked', async e => { await settle()
   const r = await fetch('/folder', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({folder:e.detail[0]})})
   if (r.ok) $('setup').close(); else $('setupError').textContent = (await r.json()).error; watch() })
 async function setup() {        // what this computer has, and so what to offer
-  can = await api('setup'); $('speech').hidden = can.card && can.nvidia; $('nvidiaBox').hidden = !can.card || can.nvidia; $('keyKept').hidden = !can.claude; keyBox()
+  can = await api('setup'); $('speech').hidden = $('more').hidden = can.card && can.nvidia; $('nvidiaBox').hidden = !can.card || can.nvidia; $('keyKept').hidden = !can.claude; keyBox()
 }
 $('forget').onclick = async () => { await api('claude-key', {key:''}); setup() }
 $('nvidia').onclick = async () => { try { await api('nvidia', {}); $('setup').close(); watch() } catch (x) { $('setupError').textContent = x.message } }
@@ -547,10 +584,16 @@ function chosen() {
 }
 function keyBox() { const on = $('picker').value === 'key'; $('credits').hidden = !on; $('keyBox').hidden = !on || can.claude; $('key').required = on && !can.claude }
 $('picker').onchange = keyBox
+$('findMore').onclick = () => { $('findError').textContent = ''; $('find').showModal() }
+$('find').firstElementChild.onsubmit = async e => { e.preventDefault(); await settle()
+  const picker = $('picker').value
+  try {
+    if (picker === 'key' && !can.claude) { await api('claude-key', {key:$('key').value}); $('key').value = ''; await setup() }
+    await api(`project/${encodeURIComponent(name)}/find`, {picker, count:+$('count').value}); $('find').close(); watch()
+  } catch (x) { $('findError').textContent = x.message } }
 $('new').firstElementChild.onsubmit = async e => { e.preventDefault(); await settle()
-  const picker = $('picker').value, left = []; $('add').disabled = true; if (styling) await saveStyle()
-  try { if (picker === 'key' && !can.claude) { await api('claude-key', {key:$('key').value}); $('key').value = ''; await setup() } } catch (x) { $('add').disabled = false; return $('newError').textContent = x.message }
-  for (const f of files) try { await api('make', {video:f.path, picker, pack:document.querySelector('[name=pack]:checked').value, count:+$('count').value, redo:!!f.redo, faster:!$('speech').hidden && !!$('faster').value}) }
+  const left = []; $('add').disabled = true; if (styling) await saveStyle()
+  for (const f of files) try { await api('make', {video:f.path, stream:!!document.querySelector('[name=stream]:checked').value, pack:document.querySelector('[name=pack]:checked').value, count:12, redo:!!f.redo, faster:!$('speech').hidden && !!$('faster').value}) }
     catch (x) { f.error = x.message; left.push(f) }
   files = left; chosen(); if (!left.length) $('new').close()
   watch() }

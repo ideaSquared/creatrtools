@@ -2,7 +2,7 @@
 
 pack.json   name, about: shown when choosing. listen: names to listen for. exciting: words that make a moment worth clipping.
             telling: {points: words} that make a good title.
-code.py     optional. find(video) -> [{at, kind}], the events a clip should build up to, with kind death or extraction.
+code.py     optional. find(video, start, end) -> [{at, kind}], the events a clip should build up to, with kind death or extraction.
             examine(video, start, end, found) -> {hud, raid, lift}, what a clip looks like. See look.py.
             card(video, at, kind) -> a 1080x1920 picture to show when that event happens.
 """
@@ -28,4 +28,4 @@ def load(name):
     code = importlib.import_module(f'shorts.packs.{name}.code') if (FOLDER / name / 'code.py').exists() else None
     return SimpleNamespace(id=name, listen=about['listen'], exciting=set(about['exciting'].split()),
                            telling={w: int(points) for points, words in about['telling'].items() for w in words.split()},
-                           find=code.find if code else lambda video: [], examine=code.examine if code else look.plain, card=code.card if code else None)
+                           find=code.find if code else lambda video, start, end: [], examine=code.examine if code else look.plain, card=code.card if code else None)
