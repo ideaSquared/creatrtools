@@ -3,7 +3,7 @@
 An app for creators that runs on their own computer. It subtitles long videos and turns them into shorts.
 
 - **Subtitle an edited video.** You get the whole video with subtitles (`long.mp4`, and `long.srt` to upload beside the original). It can also find shorts in it.
-- **Cut shorts from a stream.** For a full VOD, even of hours. It listens in parts of 10 minutes and shows the best moments as it goes. If it is stopped, it carries on from the last part.
+- **Cut shorts from a stream.** For a full VOD, even of hours. It listens in parts of 10 minutes and shows the best moments as it goes. If it is stopped, it carries on from the last part. Tick the moments you like to export them as shorts, or to join them into one long, wide video with subtitles.
 
 Shorts are vertical, from the moments it recommends or any part you choose. You look first, and only what you tick is rendered. Swearing is bleeped and masked unless you turn that off. To check the subtitles, go from one unsure word to the next with Enter; a word you fix can be changed everywhere, and in every later video.
 
