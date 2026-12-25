@@ -114,6 +114,12 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(block)
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exception(), ConnectionError):        # the browser drops a video's connection when the user skips in it
+            super().handle_error(request, client_address)
+
+
 def serve(port=0):
     """A server on the given port, or on any free one."""
-    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    return Server(('127.0.0.1', port), Handler)
