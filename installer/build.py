@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from fetch import fetch
 
-VERSION = '0.1.0'
+VERSION = '0.1.1'
 HERE, BUILD, DIST = ROOT / 'installer', ROOT / 'build', ROOT / 'dist'
 APP = DIST / 'CreatrTools'
 MAKENSIS = 'C:/Program Files (x86)/NSIS/makensis.exe'
