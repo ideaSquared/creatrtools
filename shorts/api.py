@@ -4,7 +4,7 @@ from pathlib import Path
 
 import jobs
 import paths
-from shorts import claude_pick, downloads, engine, look, pack
+from shorts import claude_pick, downloads, engine, fixes, look, pack
 
 QUEUE = paths.ROOT / 'render-queue.txt'             # optional, not in Git: the path of a script that shares this computer's renders
 edits = threading.Lock()                # one change to clips.json at a time
@@ -94,6 +94,8 @@ def get(page, parts):
         page.reply(dict(text=asked[int(parts[2])]['text']))
     elif parts == ['api', 'projects']:
         page.reply(projects())
+    elif parts == ['api', 'fixes']:
+        page.reply(fixes.load())
     elif parts == ['api', 'queue']:
         page.reply([i for i in jobs.items if i['tool'] == 'shorts'])
     elif len(parts) == 3 and parts[:2] == ['api', 'project']:
@@ -179,6 +181,38 @@ def post(page, parts, data):
         if not numbers or not all(0 <= n <= len(engine.load(folder)['clips']) for n in numbers):
             raise ValueError('Tick the clips to export')
         jobs.start('shorts', parts[2], lambda: export(folder, numbers), 'export', parts[2])
+        page.reply({})
+    elif parts == ['api', 'fixes', 'forget']:
+        fixes.remember(str(data['wrong']))
+        page.reply({})
+    elif len(parts) == 4 and parts[:2] == ['api', 'project'] and parts[3] == 'fix':        # a word that is wrong all through the video
+        wrong, right = fixes.checked(data['wrong'], data['right'])
+        with edits:
+            folder, fix = folder_of(parts[2]), {wrong: right}
+            project, heard = engine.load(folder), json.loads((folder / 'words.json').read_text(encoding='utf-8'))
+            heard.setdefault('raw', heard['words'])
+            heard['words'] = fixes.in_words(heard['words'], fix)
+            for clip in [*project['clips'], *filter(None, [project.get('whole')])]:
+                clip['captions'] = [[a, b, fixes.in_text(text, fix)] for a, b, text in clip['captions']]
+            (folder / 'words.json').write_text(json.dumps(heard), encoding='utf-8')
+            engine.save(folder, project)
+            if data['always']:
+                fixes.remember(wrong, right)
+        page.reply({})
+    elif len(parts) == 4 and parts[:2] == ['api', 'project'] and parts[3] == 'short':      # from the part the user chose
+        folder = folder_of(parts[2])
+        clip = engine.own(folder, float(data['start']), float(data['end']))
+        with edits:
+            project = engine.load(folder)
+            project['clips'].append(clip)
+            engine.save(folder, project)
+        page.reply(clip)
+    elif len(parts) == 4 and parts[:2] == ['api', 'project'] and parts[3] == 'drop':       # only hidden: a short's number is also its file's name
+        with edits:
+            folder = clip_of(parts[2], data['n'])[0]
+            project = engine.load(folder)
+            project['clips'][int(data['n']) - 1]['dropped'] = bool(data['dropped'])
+            engine.save(folder, project)
         page.reply({})
     elif len(parts) == 4 and parts[:2] == ['api', 'project'] and parts[3] == '0':
         with edits:

@@ -2,7 +2,7 @@
 
 An app for creators that runs on their own computer. It turns one long video into shorts and a thumbnail.
 
-- **Shorts** takes your finished videos, puts them in a queue, and gives back each whole video with subtitles (`long.mp4`, and `long.srt` to upload beside the original) and its best moments as vertical shorts. You look first, and only what you tick is rendered. Swearing is bleeped and masked unless you turn that off.
+- **Videos** takes your finished videos, puts them in a queue, and gives back each whole video with subtitles (`long.mp4`, and `long.srt` to upload beside the original) and vertical shorts from it: the moments it recommends, and any part you drag across. You look first, and only what you tick is rendered. Swearing is bleeped and masked unless you turn that off. To check the subtitles, go from one unsure word to the next with Enter; a word you fix can be changed everywhere, and in every later video.
 - **Thumbnails** cuts the subject out of a photo, adds props and words, and puts it in a picture from the video.
 
 It costs nothing to run. Claude can help choose clips, if the user wants it, in one of two ways:

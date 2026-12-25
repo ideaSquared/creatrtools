@@ -14,7 +14,7 @@ import numpy as np
 
 import paths
 import quiet
-from shorts import claude_pick, downloads, look, moments, pack as packs, screen, titles
+from shorts import claude_pick, downloads, fixes, look, moments, pack as packs, screen, titles
 
 HERE = Path(__file__).parent
 OUT = paths.DATA / 'shorts'
@@ -34,6 +34,7 @@ LOOK = 6                                # raise this when finished clips would l
 SWEARS = re.compile(r"\b(?:(?:mother)?fuck\w*|(?:bull)?shit\w*|bitch\w*|cunts?|dick(?:s|head\w*)?|cock(?:s|sucker\w*)?|pussy|pussies|"
                     r"assholes?|bastards?|twats?|wank\w*)\b|\b[a-z]+\*{2,}\w*", re.I)       # the last: the speech model writes some as f***ing
 BLEEP = 0.06                            # a bleep starts this much before the word, in seconds, and ends this much after
+SMALL = titles.FILLER | set('no i the a yes you'.split())      # not worth stopping at when checking the whole video
 LONG_LOOK = 2                           # the same as LOOK, for the long video
 LONG_STYLE = """[Script Info]
 ScriptType: v4.00+
@@ -260,7 +261,14 @@ def shown(clip, text):
 def whole(folder, project):
     """The long video itself, as a clip: its subtitles and its length. They come from the transcript until the user edits them."""
     words, known = (json.loads((folder / f).read_text(encoding='utf-8')) for f in ('words.json', 'analysis.json'))
-    return dict(dict(captions=moments.subtitles(words['words'], known['levels']), mask=True), **project.get('whole', {}), s=0, e=len(known['levels']) * moments.STEP)
+    return dict(dict(captions=moments.subtitles(words['words'], known['levels']), mask=True), **project.get('whole', {}), s=0, e=len(known['levels']) * moments.STEP,
+                hints=unsure(words['words']))
+
+
+def unsure(words, start=0, end=float('inf')):
+    """The words from start to end that the speech model was not sure of, as screen.hints() gives them."""
+    return [dict(at=round(w['s'] - start, 2), word=w['w'].strip(' .,?!'), seen=[]) for w in words
+            if start <= w['s'] and w['e'] <= end and w.get('p', 1) < screen.UNSURE and titles.bare(w['w']) not in SMALL]
 
 
 def whole_key(clip):
@@ -372,7 +380,7 @@ def name(clip, words, pack):
 
 
 def whole_thumbnail(video, clip):
-    return quiet.run(['ffmpeg', '-v', 'error', '-ss', f"{clip['e'] / 2:.2f}", '-i', str(video), '-vf', 'scale=216:-2', '-frames:v', '1', '-c:v', 'mjpeg',
+    return quiet.run(['ffmpeg', '-v', 'error', '-ss', f"{clip['e'] / 2:.2f}", '-i', str(video), '-vf', 'scale=320:-2', '-frames:v', '1', '-c:v', 'mjpeg',
                       '-q:v', '4', '-f', 'image2pipe', '-'], check=True, stdout=subprocess.PIPE).stdout
 
 
@@ -426,7 +434,9 @@ def analyse(video, folder, pack, say, faster=False):
         audio = read_audio(video)
     if listen:
         heard = dict(names=names, faster=faster, words=transcribe(audio, names, faster, say))
-        saved.write_text(json.dumps(heard), encoding='utf-8')
+    heard.setdefault('raw', heard['words'])
+    heard['words'] = fixes.in_words(heard['raw'], fixes.load())
+    saved.write_text(json.dumps(heard), encoding='utf-8')
     if not known:
         known = dict(levels=[round(float(x), 1) for x in loudness(audio)], pages={})
     if known.get('pack') != pack.id:
@@ -483,13 +493,7 @@ def make(video, count=12, claude=False, redo=False, say=print, pack='any', faste
     else:
         clips = moments.pick(sents, moments.excitement(known['levels']), count, known['endings'], pack.exciting)
     with ThreadPoolExecutor(2) as pool:
-        seen = list(pool.map(lambda c: pack.examine(video, c['s'], c['e'], bool(known['endings'])), clips))
-    for c, s in zip(clips, seen):
-        c.update(s, layout='auto', brighten=True, mask=True, card=True, cut=True, ended=moments.ended(c['s'], c['e'], known['endings']),
-                 captions=[[round(a, 2), round(b, 2), t] for a, b, t in moments.caption_groups(words, c['s'], c['e'])])
-        c['menus'] = menus(c, words)
-        if 'title' not in c:            # Claude gives its own
-            c['title'] = name(c, words, pack)
+        clips = list(pool.map(lambda c: finished(video, c, words, known, pack), clips))
     say('Checking unsure words against the screen')
     for c, h in zip(clips, screen.hints(video, words, clips, known['pages'])):
         c['hints'] = h
@@ -497,6 +501,27 @@ def make(video, count=12, claude=False, redo=False, say=print, pack='any', faste
     (folder / 'exports.json').unlink(missing_ok=True)       # the numbers now mean other clips
     save(folder, dict(video=str(video), pack=pack.id, clips=clips))
     return folder
+
+
+def finished(video, clip, words, known, pack):
+    """A clip with everything the page and the export need. Claude gives its own titles."""
+    clip = dict(clip, **pack.examine(video, clip['s'], clip['e'], bool(known['endings'])), layout='auto', brighten=True, mask=True, card=True, cut=True,
+                ended=moments.ended(clip['s'], clip['e'], known['endings']),
+                captions=[[round(a, 2), round(b, 2), t] for a, b, t in moments.caption_groups(words, clip['s'], clip['e'])])
+    clip['menus'] = menus(clip, words)
+    return dict(dict(title=name(clip, words, pack)), **clip)
+
+
+def own(folder, start, end):
+    """A short of the part the user chose, in seconds of the video. It is not saved yet."""
+    project = load(folder)
+    words, known = (json.loads((folder / f).read_text(encoding='utf-8')) for f in ('words.json', 'analysis.json'))
+    if not 3 <= end - start <= 180 or start < 0 or end > len(known['levels']) * moments.STEP:
+        raise ValueError('A short must be 3 to 180 seconds long, and inside the video')
+    words, endings = words['words'], known['endings']
+    clip = dict(s=round(start, 2), e=round(end, 2), yours=True, why=dict(ending=moments.ending(start, end, endings), loud=0, keywords=[], talking=0),
+                text=''.join(w['w'] for w in words if start <= w['s'] and w['e'] <= end).strip(), hints=unsure(words, start, end))
+    return dict(finished(project['video'], clip, words, known, packs.load(project.get('pack', 'tarkov'))), cut=False)      # all of what they chose
 
 
 def main():
