@@ -75,10 +75,12 @@ def pick(sents, excite, count, endings=(), exciting=frozenset()):
 def subtitles(words, levels):
     """Captions for the whole video: [[from, to, text]], a few words at a time. Shouted ones end in !, which draws them big."""
     groups, excite, out = caption_groups(words, 0, float('inf'), most=4), excitement(levels), []
+    stops = {w['e'] for w in words if re.search(r'[.,?!]$', w['w'].strip())}
     for i, (a, b, text) in enumerate(groups):
         after = groups[i + 1][0] if i + 1 < len(groups) else b + 1
         loud = excite[int(a / STEP):int(b / STEP) + 1].max(initial=0) >= SHOUT
-        out.append([round(a, 2), round(after if after - b < 0.4 else b + 0.2, 2), text + '!' if loud and text[-1] not in '!?' else text])        # no flicker between two
+        ends = b in stops or after - b > 0.4 or i + 1 < len(groups) and groups[i + 1][2][0].isupper()       # not in the middle of a sentence
+        out.append([round(a, 2), round(after if after - b < 0.4 else b + 0.2, 2), text + '!' if loud and ends and text[-1] not in '!?' else text])        # no flicker between two
     return out
 
 
@@ -87,16 +89,25 @@ def plain(text):
     return re.sub(r'[.,…]+(?=\s|$)', '', text).strip()
 
 
+def usual(words):
+    """The words that are somewhere in lower case, so that a capital on one starts a sentence."""
+    return {w for w in (x['w'].strip().strip('.,?!') for x in words) if w.islower()}
+
+
+def opens(word, common):
+    """Does this word start a sentence, going by its capital? "I" always has one."""
+    return bool(re.match(r"[A-Z](?<!I\b)", word.strip())) and word.lower().strip().strip('.,?!') in common
+
+
 def caption_groups(words, start, end, most=3):
     """Words inside the clip, a few at a time: [(from, to, text)] in seconds from the clip's start."""
     inside = [w for w in words if w['s'] >= start - 0.01 and w['e'] <= end + 0.01]
     said = [w['w'].strip() for w in inside]
-    common = {w.strip('.,?!') for w in said if w.islower()}
+    common = usual(inside)
     groups, first = [], 0
     for i, w in enumerate(inside):
-        # a new sentence can also show only as a capital, on a word that has none elsewhere. "I" always has one
         if (i == len(inside) - 1 or re.search(r'[.?!]["\']?$', said[i]) or inside[i + 1]['s'] - w['e'] > 0.4
-                or re.match(r"[A-Z](?<!I\b)", said[i + 1]) and said[i + 1].lower().strip('.,?!') in common):
+                or opens(said[i + 1], common)):
             for a, b in split(said[first:i + 1], most):
                 if text := plain(''.join(x['w'] for x in inside[first + a:first + b])):
                     groups.append((inside[first + a]['s'] - start, inside[first + b - 1]['e'] - start, text))

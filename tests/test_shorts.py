@@ -24,6 +24,11 @@ class Edits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.cleaned(dict(EDIT, **bad), CLIP)
 
+    def test_words_the_speech_model_censored_are_bleeped_too(self):
+        clip = dict(s=0, mask=True, captions=[[0, 1, 'no f***ing way'], [1, 2, 'F***'], [2, 3, 'five * two']])
+        self.assertEqual([len(shorts.bleeps(dict(clip, captions=[c]), ())) for c in clip['captions']], [1, 1, 0])
+        self.assertEqual(shorts.mask('no f***ing way'), 'no f*****g way')
+
     def test_videos_that_cannot_work_are_refused_with_a_reason(self):
         def streams(wide, high, sound=True, turned=0):
             picture = dict(codec_type='video', width=wide, height=high, side_data_list=[dict(rotation=turned)])
@@ -185,6 +190,8 @@ class Title(unittest.TestCase):
         self.assertEqual(titles.title(said, 'death'), 'Died: I killed both of them')
 
     def test_nothing_said(self):
+        said = [dict(w=' ' + w, s=i, e=i + 1) for i, w in enumerate("I'm gonna have to push him No that was bad".split())]
+        self.assertEqual(titles.title(said, common={'no'}), "I'm gonna have to push him")
         self.assertEqual((titles.title([], 'extraction'), titles.title([])), ('Extracted', 'Untitled'))
 
     def test_an_empty_title_keeps_the_old_one(self):
