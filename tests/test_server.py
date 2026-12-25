@@ -13,7 +13,7 @@ class Dropped(unittest.TestCase):
             threading.Thread(target=s.serve_forever, daemon=True).start()
             with socket.create_connection(s.server_address) as c:
                 time.sleep(0.2)
-                c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('hh', 1, 0))       # closes at once, as an error
+                c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('hh' if sys.platform == 'win32' else 'ii', 1, 0))       # closes at once, as an error
             time.sleep(0.3)
             s.shutdown()
         return out.getvalue()

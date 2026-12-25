@@ -66,10 +66,10 @@ def downloads():
         raise SystemExit(f'The WebView2 installer is not signed by Microsoft: {signed}')
 
 
-def freeze(entry=ROOT / 'main.py', dist=DIST):
-    """PyInstaller: a folder with CreatrTools.exe in it."""
+def freeze(entry=ROOT / 'main.py', dist=DIST, programs=('ffmpeg.exe', 'ffprobe.exe')):
+    """PyInstaller: a folder with CreatrTools.exe in it. On a Mac, CreatrTools.app."""
     data = [(ROOT / 'web', 'web')]
-    data += [(BUILD / 'ffmpeg' / f, 'ffmpeg') for f in ('ffmpeg.exe', 'ffprobe.exe')]
+    data += [(BUILD / 'ffmpeg' / f, 'ffmpeg') for f in programs]
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--windowed', '--name', 'CreatrTools',
                     '--icon', str(HERE / 'icon.ico'), '--distpath', str(dist), '--workpath', str(BUILD / 'pyinstaller'),
                     '--specpath', str(BUILD), '--paths', str(ROOT),
@@ -97,13 +97,12 @@ def bundled():
     return found
 
 
-def licences():
-    to = APP / 'licences'
+def licences(to, ffmpeg, note, python):
     (to / 'ffmpeg').mkdir(parents=True)
-    for f in ('LICENSE', 'README.txt'):
+    for f in ffmpeg:
         shutil.copy(BUILD / 'ffmpeg' / f, to / 'ffmpeg' / f)
-    (to / 'ffmpeg/which-build.txt').write_text(NOTE, encoding='utf-8')
-    shutil.copy(Path(sys.base_prefix) / 'LICENSE.txt', to / 'Python.txt')
+    (to / 'ffmpeg/which-build.txt').write_text(note, encoding='utf-8')
+    shutil.copy(python, to / 'Python.txt')
     for name, d in sorted(bundled().items()):
         folder = to / f'{name}-{d.version}'
         folder.mkdir()
@@ -121,7 +120,7 @@ def main():
     BUILD.mkdir(exist_ok=True)
     downloads()
     freeze()
-    licences()
+    licences(APP / 'licences', ('LICENSE', 'README.txt'), NOTE, Path(sys.base_prefix) / 'LICENSE.txt')
     size = sum(f.stat().st_size for f in APP.rglob('*') if f.is_file())
     setup = DIST / f'CreatrTools-Setup-{VERSION}.exe'
     subprocess.run([MAKENSIS, '/V2', f'/DVERSION={VERSION}', f'/DSIZE={size // 1024}', f'/DAPP={APP}', f'/DOUT={setup}',

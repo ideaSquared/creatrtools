@@ -18,7 +18,7 @@ def choose():
 
 def main():
     if not shutil.which('ffmpeg'):
-        sys.exit('CreatrTools needs ffmpeg. On Windows: winget install ffmpeg')
+        sys.exit('CreatrTools needs ffmpeg. On Windows: winget install ffmpeg. On a Mac: brew install ffmpeg')
     browser = '--browser' in sys.argv
     s = server.serve(8770 if browser else 0)
     address = f'http://127.0.0.1:{s.server_port}'
