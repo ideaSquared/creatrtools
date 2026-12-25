@@ -6,6 +6,7 @@ from PIL import Image, ImageOps
 
 import jobs
 import paths
+import quiet
 from shorts import engine as shorts
 from thumbnails import cutout, draw
 
@@ -137,12 +138,12 @@ def video_of(data):
 
 @functools.lru_cache(16)
 def length(video, changed):
-    return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], check=True, capture_output=True, text=True).stdout)
+    return float(quiet.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], check=True, capture_output=True, text=True).stdout)
 
 
 def frame(video, at, *how):
     """One picture from a video."""
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{at:.2f}', '-i', str(video), '-frames:v', '1', *how, '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], check=True, stdout=subprocess.PIPE).stdout
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-ss', f'{at:.2f}', '-i', str(video), '-frames:v', '1', *how, '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], check=True, stdout=subprocess.PIPE).stdout
     if not raw:
         raise ValueError('There is no picture at that time')
     return raw

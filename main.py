@@ -6,6 +6,7 @@
 import shutil, sys, threading, webbrowser
 
 import server
+from shorts import engine
 
 KINDS = {'video': ('Videos (*.mp4;*.mov;*.webm)',)}
 
@@ -20,7 +21,18 @@ class Bridge:
         return found[0] if found else ''
 
 
+def export():
+    """The installed app starts itself to render one clip. What this prints is shown on the page."""
+    try:
+        engine.main()
+    except Exception as e:
+        print(e, flush=True)
+        sys.exit(1)
+
+
 def main():
+    if '--export' in sys.argv:
+        return export()
     if not shutil.which('ffmpeg'):
         sys.exit('CreatrTools needs ffmpeg. On Windows: winget install ffmpeg')
     browser = '--browser' in sys.argv

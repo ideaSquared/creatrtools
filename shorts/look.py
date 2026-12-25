@@ -3,6 +3,8 @@ import subprocess
 
 import numpy as np
 
+import quiet
+
 FPS, W, H = 5, 160, 90
 HOTBAR = (slice(0, 8), slice(48, 122))      # where Tarkov draws the item slots, in a 160x90 picture
 # How bright each column of that strip is in a raid. Raids match this at 0.8 or more, menus at 0.3 or less.
@@ -22,7 +24,7 @@ TARGET = 0.17                               # how bright an average raid frame s
 
 
 def frames(video, start, end):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(start), '-t', str(end - start), '-i', str(video), '-vf',
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-ss', str(start), '-t', str(end - start), '-i', str(video), '-vf',
                           f'fps={FPS},scale={W}:{H}:flags=area,format=gray', '-f', 'rawvideo', '-'],
                          check=True, stdout=subprocess.PIPE).stdout
     return np.frombuffer(raw, np.uint8).reshape(-1, H, W).astype(float)

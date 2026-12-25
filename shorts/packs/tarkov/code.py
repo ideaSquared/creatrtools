@@ -4,6 +4,7 @@ import re, subprocess
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 
+import quiet
 from shorts import look, screen
 
 TITLE = (700, 120, 610, 0)      # width, height, x and y of the RAID ENDED title in a 1920x1080 picture
@@ -11,9 +12,9 @@ TITLE = (700, 120, 610, 0)      # width, height, x and y of the RAID ENDED title
 
 def keyframes(video, vf, size):
     """[(time, picture)] for the video's keyframes, a few seconds apart, which is quick because the rest are skipped."""
-    times = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time',
+    times = quiet.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time',
                             '-of', 'csv=p=0', str(video)], check=True, capture_output=True, text=True).stdout
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-skip_frame', 'nokey', '-i', str(video), '-vf', f'{vf},format=gray',
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-skip_frame', 'nokey', '-i', str(video), '-vf', f'{vf},format=gray',
                           '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], check=True, stdout=subprocess.PIPE).stdout
     return list(zip([float(t) for t in re.findall(r'[\d.]+', times)], np.frombuffer(raw, np.uint8).reshape(-1, *size)))
 
@@ -66,7 +67,7 @@ def examine(video, start, end, found=False):
 
 def card(video, at, kind):
     """The RAID ENDED screen as a 1080x1920 picture. It can be up for only a second, so this takes its best moment."""
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(max(0, at - 0.6)), '-t', '2.6', '-i', str(video), '-vf', 'fps=10,scale=1920:1080:flags=lanczos',
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-ss', str(max(0, at - 0.6)), '-t', '2.6', '-i', str(video), '-vf', 'fps=10,scale=1920:1080:flags=lanczos',
                           '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], check=True, stdout=subprocess.PIPE).stdout
     pictures = np.frombuffer(raw, np.uint8).reshape(-1, 1080, 1920, 3)
     main, other = (0, 1) if kind == 'death' else (1, 2)

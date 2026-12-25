@@ -69,6 +69,11 @@ def pick(sents, excite, count, endings=(), exciting=frozenset()):
     return chosen
 
 
+def plain(text):
+    """Without full stops and commas, which captions do not show. Those inside a number stay: 10,000."""
+    return re.sub(r'[.,…]+(?=\s|$)', '', text).strip()
+
+
 def caption_groups(words, start, end, most=3):
     """Words inside the clip, a few at a time: [(from, to, text)] in seconds from the clip's start."""
     inside = [w for w in words if w['s'] >= start - 0.01 and w['e'] <= end + 0.01]
@@ -77,6 +82,7 @@ def caption_groups(words, start, end, most=3):
         group.append(w)
         if (i == len(inside) - 1 or len(group) == most or re.search(r'[.?!,]$', w['w'].strip())
                 or inside[i + 1]['s'] - w['e'] > 0.4):
-            groups.append((group[0]['s'] - start, group[-1]['e'] - start, ''.join(x['w'] for x in group).strip()))
+            if text := plain(''.join(x['w'] for x in group)):
+                groups.append((group[0]['s'] - start, group[-1]['e'] - start, text))
             group = []
     return groups

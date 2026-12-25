@@ -1,28 +1,31 @@
 """Turn a long video into captioned vertical shorts. Everything runs on this computer.
 
-    python -m shorts.engine video.mp4 [--pack tarkov] [--count 12] [--claude] [--redo]      only pick the clips
+    python -m shorts.engine video.mp4 [--pack tarkov] [--count 12] [--claude] [--faster] [--redo]      only pick the clips
     python -m shorts.engine <data folder>/shorts/<video name> --export 3                     render clip 3
 
 Writes <data folder>/shorts/<video name>/: clips.json (each clip's times, captions and look), and 1.mp4, 2.mp4, ... as they are exported.
 """
-import argparse, functools, glob, hashlib, json, os, re, subprocess, sys
+import argparse, functools, hashlib, json, math, os, re, subprocess, sys, types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 import paths
-from shorts import look, moments, pack as packs, screen, titles
+import quiet
+from shorts import claude_pick, downloads, look, moments, pack as packs, screen, titles
 
 HERE = Path(__file__).parent
 OUT = paths.DATA / 'shorts'
 NAMES = paths.DATA / 'names.txt'         # optional: names it should listen for, in every video
-MODEL = 'large-v3-turbo'
 RATE = 16000
 GAME_TOP, GAME = 330, 1200              # where play goes, over a blurred copy: full width, down to the captions
 HUD_TOP, HUD_GAME = 255, 1665           # the same when there are HUD pieces to put above it: down to the bottom, shaded
 SQUARE_TOP = 320                        # menus are centred in the square that starts here
 CARD_TIME = 2.5                         # how long the end of a raid stays up
+LONG_MENU = 5                           # menus longer than this, in seconds, are cut out
+REACTION = 1                            # how much is kept after play stops, for the reaction to it
+LEFT = 8                                # cut nothing if less than this would be left
 CARD_MARGIN = 285                       # captions go lower while it is up
 # Sound: less rumble, shouts and gunfire brought nearer to talking, then the loudness YouTube plays at, with peaks kept off the limit.
 SOUND = 'highpass=f=70,acompressor=threshold=-24dB:ratio=4:attack=8:release=200:knee=6,loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000'
@@ -46,7 +49,7 @@ Format: Layer, Start, End, Style, MarginV, Text
 
 
 def read_audio(video):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-vn', '-ac', '1', '-ar', str(RATE), '-f', 's16le', '-'],
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-i', str(video), '-vn', '-ac', '1', '-ar', str(RATE), '-f', 's16le', '-'],
                          check=True, stdout=subprocess.PIPE).stdout
     return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
 
@@ -57,18 +60,23 @@ def loudness(audio):
     return 20 * np.log10(np.sqrt((blocks ** 2).mean(1)) + 1e-4)
 
 
-def transcribe(audio, names):
-    for d in glob.glob(sys.prefix + '/Lib/site-packages/nvidia/*/bin'):     # the GPU libraries pip put in the venv
+def transcribe(audio, names, faster=False, say=print):
+    model = str(downloads.speech(faster, say))
+    say('Writing down what is said')
+    folders = downloads.nvidia_folders()
+    for d in folders:
         os.add_dll_directory(d)
         os.environ['PATH'] = d + ';' + os.environ['PATH']
+    sys.modules.setdefault('av', types.ModuleType('av'))        # faster_whisper's own video reader. Not used, and not in the installer
     from faster_whisper import WhisperModel
 
-
     def hear(device, kind):
-        found = WhisperModel(MODEL, device=device, compute_type=kind).transcribe(
+        found = WhisperModel(model, device=device, compute_type=kind).transcribe(
             audio, language='en', word_timestamps=True, vad_filter=True, condition_on_previous_text=False,
             hotwords=names or None)[0]
         return [dict(w=w.word, s=round(float(w.start), 2), e=round(float(w.end), 2), p=round(float(w.probability), 2)) for s in found for w in s.words]
+    if not folders:        # trying the card without its library makes the next try hang, once the user has downloaded it
+        return hear('cpu', 'int8')
     try:
         return hear('cuda', 'int8_float16')
     except (RuntimeError, ValueError) as e:
@@ -89,7 +97,7 @@ def mask(text):
 @functools.cache
 def encoder():
     """The graphics card's encoder if it works here, else the processor's."""
-    test = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=1080x1920:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
+    test = quiet.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=1080x1920:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
                           stderr=subprocess.DEVNULL)
     return (['-c:v', 'h264_nvenc', '-preset', 'p5', '-cq', '22', '-b:v', '0'] if test.returncode == 0
             else ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20'])
@@ -148,6 +156,50 @@ def card(clip):
         return end['kind'], round(end['at'] - clip['s'], 2)
 
 
+def menus(clip, words):
+    """[[from, to]]: the long menu stretches of a clip, in seconds from its start. One starts after the word being said, and ends
+    just as play starts, so that no menu shows. Both are on a fifth of a second, which is a whole number of frames in most videos.
+    The card for the end of a raid is kept."""
+    length = round(clip['e'] - clip['s'], 2)
+    keep = [[a, b + REACTION] for a, b in clip['raid']]
+    end = clip.get('ended')
+    if keep and end and clip['s'] <= end['at'] < clip['e'] - 0.5:
+        keep.append([end['at'] - clip['s'], end['at'] - clip['s'] + CARD_TIME])
+    said = [(w['s'] - clip['s'], w['e'] - clip['s']) for w in words]
+    out, at = [], 0
+    for a, b in sorted(keep) + [[length, length]]:
+        if a - at > LONG_MENU:
+            word = max([e for s, e in said if s < at < e], default=0)
+            out.append([math.ceil(word * 5 - 0.01) / 5 if word else math.floor(at * 5 + 0.01) / 5, math.ceil(a * 5 - 0.01) / 5 if a < length else length])
+        at = max(at, b)
+    return out if keep and length - sum(b - a for a, b in out) >= LEFT else []
+
+
+def cuts(clip):
+    """The menus to cut out, if this clip has that turned on."""
+    return clip['menus'] if clip.get('cut') else []
+
+
+def kept(clip, long):
+    """[[from, to]]: what is left of the clip, which runs for long seconds with its tail."""
+    edges = [0, *(t for a, b in cuts(clip) for t in (a, long if b >= clip['e'] - clip['s'] - 0.01 else b)), long]
+    return [[a, b] for a, b in zip(edges[::2], edges[1::2]) if b > a]
+
+
+def joined(clip, long):
+    """(video filter, sound filter) that take the menus out. The picture is finished first, so all its times are the clip's own."""
+    parts = kept(clip, long)
+    if parts == [[0, long]]:
+        return '', '[0:a]anull'
+    gone = [[a[1], b[0]] for a, b in zip(parts, parts[1:])] + ([[0, parts[0][0]]] if parts[0][0] else [])
+    show = '+'.join(f'gte(t,{a - 0.002:.3f})*lt(t,{b - 0.002:.3f})' for a, b in parts)
+    late = '+'.join(f'gte(T,{b - 0.002:.3f})*{b - a:.3f}' for a, b in gone) or '0'
+    n = len(parts)
+    sound = f"[0:a]asplit={n}{''.join(f'[a{i}]' for i in range(n))};" + ''.join(
+        f'[a{i}]atrim={a}:{b},asetpts=PTS-STARTPTS,afade=in:d=0.02,afade=out:st={b - a - 0.02:.3f}:d=0.02[s{i}];' for i, (a, b) in enumerate(parts))
+    return f",select='{show}',setpts='PTS-({late})/TB'", sound + ''.join(f'[s{i}]' for i in range(n)) + f'concat=n={n}:v=0:a=1'
+
+
 SHADE = ['-i', str(HERE / 'art/shade.png')]
 
 
@@ -200,10 +252,12 @@ def render(video, clip, folder, n):
     (folder / f'{n}.ass').write_text(STYLE.replace('MARGIN', '560' if clip['layout'] == 'fill' else '400') + '\n'.join(lines) + '\n', encoding='utf-8')
     more, stamp_on = stamped(clip, folder)
     long = clip['e'] - clip['s'] + 0.25
-    sound = f'{SOUND},afade=in:d=0.05,afade=out:st={long - 0.15:.2f}:d=0.15'        # no click at either end
+    cut, sound = joined(clip, round(long, 2))
+    left = sum(b - a for a, b in kept(clip, round(long, 2)))
+    sound += f',{SOUND},afade=in:d=0.05,afade=out:st={left - 0.15:.2f}:d=0.15[a]'        # no click at either end
     # Run inside the folder, so the captions path needs no escaping. Swap the new file in only once it is complete.
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(clip['s']), '-t', f'{long:.2f}',
-                    '-i', str(video), *SHADE, *more, '-filter_complex', f'{picture(clip)}{stamp_on},ass={n}.ass[v]', '-map', '[v]', '-map', '0:a', '-af', sound,
+    quiet.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(clip['s']), '-t', f'{long:.2f}',
+                    '-i', str(video), *SHADE, *more, '-filter_complex', f'{picture(clip)}{stamp_on},ass={n}.ass{cut}[v];{sound}', '-map', '[v]', '-map', '[a]',
                     *encoder(), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
                     f'{n}.new.mp4'], check=True, cwd=folder)
     os.replace(folder / f'{n}.new.mp4', folder / f'{n}.mp4')
@@ -221,9 +275,10 @@ def trim(video, clip, start, end, words, pack):
         captions += moments.caption_groups(words, s, clip['s'])
     if e > clip['e']:
         captions += [[a + clip['e'] - s, b + clip['e'] - s, t] for a, b, t in moments.caption_groups(words, clip['e'], e)]
-    return dict(clip, **pack.examine(video, s, e, clip['hud']), s=s, e=e,
-                captions=sorted([round(a, 2), round(b, 2), t] for a, b, t in captions),
-                hints=[dict(h, at=round(h['at'] + moved, 2)) for h in clip['hints']])
+    new = dict(clip, **pack.examine(video, s, e, clip['hud']), s=s, e=e,
+               captions=sorted([round(a, 2), round(b, 2), t] for a, b, t in captions),
+               hints=[dict(h, at=round(h['at'] + moved, 2)) for h in clip['hints']])
+    return dict(new, menus=menus(new, words))
 
 
 def load(folder):
@@ -236,7 +291,8 @@ def save(folder, project):
 
 def name(clip, words, pack):
     """A title for the clip, from what is said in it."""
-    inside = [w for w in words if w['s'] >= clip['s'] - 0.01 and w['e'] <= clip['e'] + 0.01]
+    inside = [w for w in words if w['s'] >= clip['s'] - 0.01 and w['e'] <= clip['e'] + 0.01
+              and not any(a <= w['s'] - clip['s'] < b for a, b in cuts(clip))]
     return mask(titles.title(inside, clip['why']['ending'], pack.telling))
 
 
@@ -244,14 +300,14 @@ def thumbnail(video, clip):
     """A small JPEG of the finished clip's look, without captions, from the middle of its longest stretch of play."""
     a, b = max(clip['raid'], key=lambda r: r[1] - r[0], default=(0, clip['e'] - clip['s']))
     raid = [[0, clip['e'] - clip['s']]] if clip['raid'] else []         # ffmpeg counts from the moment it is asked for
-    return subprocess.run(['ffmpeg', '-v', 'error', '-ss', f"{clip['s'] + (a + b) / 2:.2f}", '-i', str(video), *SHADE, '-filter_complex',
+    return quiet.run(['ffmpeg', '-v', 'error', '-ss', f"{clip['s'] + (a + b) / 2:.2f}", '-i', str(video), *SHADE, '-filter_complex',
                            picture(dict(clip, raid=raid)) + ',scale=216:-2[v]', '-map', '[v]', '-frames:v', '1', '-c:v', 'mjpeg',
                            '-q:v', '4', '-f', 'image2pipe', '-'], check=True, stdout=subprocess.PIPE).stdout
 
 
 def key(clip):
     """Changes when anything that shows in the finished clip changes."""
-    return hashlib.sha1(json.dumps([clip[k] for k in ('s', 'e', 'captions', 'layout', 'brighten', 'mask', 'raid', 'hud', 'lift')] + [card(clip), LOOK]).encode()).hexdigest()
+    return hashlib.sha1(json.dumps([clip[k] for k in ('s', 'e', 'captions', 'layout', 'brighten', 'mask', 'raid', 'hud', 'lift')] + [card(clip), LOOK] + cuts(clip)).encode()).hexdigest()
 
 
 def exports(folder):
@@ -269,20 +325,19 @@ def export(folder, n):
     return folder / f'{n}.mp4'
 
 
-def analyse(video, folder, pack, say):
+def analyse(video, folder, pack, say, faster=False):
     """Everything that needs the whole video. Done once, then kept in the folder."""
     own = NAMES.read_text(encoding='utf-8').strip() if NAMES.exists() else ''
     names = ', '.join(filter(None, (own, pack.listen)))
     saved, rest = folder / 'words.json', folder / 'analysis.json'
     heard = json.loads(saved.read_text(encoding='utf-8')) if saved.exists() else {}
     known = json.loads(rest.read_text(encoding='utf-8')) if rest.exists() else {}
-    listen = heard.get('names') != names                # the names list changed, so listen again
+    listen = (heard.get('names'), heard.get('faster', False)) != (names, faster)        # one of them changed, so listen again
     if listen or not known:
         say('Reading the sound')
         audio = read_audio(video)
     if listen:
-        say('Writing down what is said')
-        heard = dict(names=names, words=transcribe(audio, names))
+        heard = dict(names=names, faster=faster, words=transcribe(audio, names, faster, say))
         saved.write_text(json.dumps(heard), encoding='utf-8')
     if not known:
         known = dict(levels=[round(float(x), 1) for x in loudness(audio)], pages={})
@@ -293,29 +348,38 @@ def analyse(video, folder, pack, say):
     return heard['words'], known
 
 
-def make(video, count=12, claude=False, redo=False, say=print, pack='any'):
-    """Pick the clips of one video, ready to look at in the app. Renders nothing. Returns the video's folder."""
+def listen(video, redo, say, pack, faster):
+    """What picking needs: the video, its folder, the pack, the words, the sentences and what else is known."""
     video = Path(video).resolve(strict=True)
     folder = OUT / video.stem[:60].strip(' .')
     if (folder / 'clips.json').exists() and not redo:
         raise SystemExit('This video is done already. Pick again to start over, which loses your edits.')
     folder.mkdir(parents=True, exist_ok=True)
     pack = packs.load(pack)
-    words, known = analyse(video, folder, pack, say)
+    words, known = analyse(video, folder, pack, say, faster)
+    return video, folder, pack, words, moments.sentences(words), known
+
+
+def make(video, count=12, claude=False, redo=False, say=print, pack='any', faster=False, answer=''):
+    """Pick the clips of one video, ready to look at in the app. Renders nothing. Returns the video's folder.
+
+    answer is what the user's own Claude said to claude_pick.to_paste()."""
+    video, folder, pack, words, sents, known = listen(video, redo, say, pack, faster)
     say('Picking moments')
-    sents = moments.sentences(words)
-    if claude:
-        from shorts import claude_pick
+    if answer:
+        clips = claude_pick.pasted(sents, count, answer)
+    elif claude:
         clips = claude_pick.pick(sents, count)
     else:
         clips = moments.pick(sents, moments.excitement(known['levels']), count, known['endings'], pack.exciting)
     with ThreadPoolExecutor(2) as pool:
         seen = list(pool.map(lambda c: pack.examine(video, c['s'], c['e'], bool(known['endings'])), clips))
     for c, s in zip(clips, seen):
+        c.update(s, layout='auto', brighten=True, mask=True, card=True, cut=True, ended=moments.ended(c['s'], c['e'], known['endings']),
+                 captions=[[round(a, 2), round(b, 2), t] for a, b, t in moments.caption_groups(words, c['s'], c['e'])])
+        c['menus'] = menus(c, words)
         if 'title' not in c:            # Claude gives its own
             c['title'] = name(c, words, pack)
-        c.update(s, layout='auto', brighten=True, mask=True, card=True, ended=moments.ended(c['s'], c['e'], known['endings']),
-                 captions=[[round(a, 2), round(b, 2), t] for a, b, t in moments.caption_groups(words, c['s'], c['e'])])
     say('Checking unsure words against the screen')
     for c, h in zip(clips, screen.hints(video, words, clips, known['pages'])):
         c['hints'] = h
@@ -331,13 +395,14 @@ def main():
     p.add_argument('--pack', default='any', choices=packs.every(), help='what kind of video it is')
     p.add_argument('--count', type=int, default=12)
     p.add_argument('--claude', action='store_true', help='let Claude pick, from the transcript (needs an API key, billed)')
+    p.add_argument('--faster', action='store_true', help='use a smaller speech model: quicker without an Nvidia card, more mistakes')
     p.add_argument('--redo', action='store_true', help='pick again, losing any edits')
     p.add_argument('--export', type=int, metavar='N', help='render clip N')
     args = p.parse_args()
     if args.export:
         print('made', export(args.video, args.export))
         return
-    folder = make(args.video, args.count, args.claude, args.redo, pack=args.pack)
+    folder = make(args.video, args.count, args.claude, args.redo, pack=args.pack, faster=args.faster)
     for n, c in enumerate(load(folder)['clips'], 1):
         print(f"{n}. {stamp(c['s'])} to {stamp(c['e'])}  {c.get('title', '')} {c['why']}\n   {c['text'][:160]}")
     print('in', folder)

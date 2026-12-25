@@ -1,11 +1,11 @@
 """Cut the subject out of a photo, on this computer. No graphics card needed."""
-import hashlib, os, urllib.request
 from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageOps
 
 import paths
+from fetch import fetch as download
 
 MODEL = paths.MODELS / 'birefnet.onnx'
 ADDRESS = 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx'
@@ -15,19 +15,7 @@ MEAN, SPREAD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)     # what the model
 
 def fetch(say):
     """Download the model the first time it is needed."""
-    if MODEL.exists():
-        return
-    MODEL.parent.mkdir(parents=True, exist_ok=True)
-    part, seen = MODEL.with_suffix('.part'), hashlib.sha256()
-    with urllib.request.urlopen(ADDRESS, timeout=60) as r, part.open('wb') as f:
-        size, got = int(r.headers['Content-Length']), 0
-        while block := r.read(1 << 20):
-            f.write(block); seen.update(block); got += len(block)
-            say(f'Getting the cutout model, only this once: {got * 100 // size}%')
-    if seen.hexdigest() != CHECK:
-        part.unlink()
-        raise RuntimeError('The cutout model did not download properly. Try again.')
-    os.replace(part, MODEL)
+    download(ADDRESS, MODEL, say, 'the cutout model', CHECK)
 
 
 @lru_cache(1)

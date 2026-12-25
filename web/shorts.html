@@ -10,8 +10,8 @@
 * { box-sizing:border-box }
 html,body { height:100% }
 body { margin:0; background:var(--ground); color:var(--text); font:15px/1.45 var(--font); display:flex; flex-direction:column }
-input,select,button { font:inherit; color:inherit; background:var(--raised); border:1px solid transparent; border-radius:10px; padding:6px 10px }
-input:not([type=checkbox],[type=range]) { background:var(--bg); border-color:var(--line) }
+input,select,button,textarea { font:inherit; color:inherit; background:var(--raised); border:1px solid transparent; border-radius:10px; padding:6px 10px }
+input:not([type=checkbox],[type=range]),textarea { background:var(--bg); border-color:var(--line) }
 input[type=checkbox] { width:18px; height:18px; accent-color:var(--gold); vertical-align:-4px; margin:0 6px 0 0 } input[type=range] { padding:0; accent-color:var(--gold); min-width:0 }
 button { cursor:pointer } button:hover { background:var(--line) } button:disabled { opacity:.45; cursor:default }
 :focus-visible { outline:2px solid var(--gold); outline-offset:1px }
@@ -20,7 +20,7 @@ small { color:var(--dim); font-size:13px } .error { color:var(--death) }
 header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:10px 20px; background:var(--panel) }
 h1 { font:600 20px var(--title); margin:0 8px 0 0 }
 #project { width:300px } #job { margin-left:auto } summary { cursor:pointer }
-details[open] { flex-basis:100%; order:9 } details form { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:10px 0 4px } #path { width:min(440px,80vw) }
+details[open] { flex-basis:100%; order:9 } details form:not([hidden]) { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:10px 0 4px } #path { width:min(440px,80vw) }
 main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(330px,1.1fr) auto minmax(380px,1.2fr) }
 main > * { min-height:0; padding:16px 20px; display:flex; flex-direction:column }
 .bar { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap }
@@ -41,7 +41,7 @@ canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; disp
 .row { display:grid; grid-template-columns:34px 70px 70px 1fr 32px 32px; gap:5px; padding:2px; border-radius:4px } .row > * { padding:5px 7px; min-width:0 }
 .row input[type=number] { appearance:textfield; padding-inline:6px; font-variant-numeric:tabular-nums; color:var(--dim) }
 .row.unsure input:nth-of-type(3) { border-color:var(--gold) } .hint { grid-column:4; justify-self:start; font-size:13px; padding:2px 8px!important }
-.row.now { background:var(--line) } .row button { padding:0 }
+.row.gone > * { opacity:.45 } .row.now { background:var(--line) } .row button { padding:0 }
 @media (max-width:1100px) { html,body { height:auto } main { display:block } #stage { width:auto } canvas { max-width:360px; margin:auto } #clips,#captions { max-height:70vh } #job { margin:0 } }
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -54,9 +54,20 @@ canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; disp
     <form><label>Video <input id="path" required placeholder="C:\Users\...\video.mp4"></label><button type="button" data-pick="video" data-into="path">Choose</button>
       <label>What is it? <select id="pack"></select></label>
       <label>Clips <input id="count" type="number" min="1" max="30" value="12" style="width:70px"></label>
-      <label><input id="claude" type="checkbox">Let Claude pick (sends transcript, billed)</label>
+      <label id="speech">Captions <select id="faster"><option value="">Best (1.6 GB download, once)</option><option value="1">Faster, more mistakes (0.5 GB, once)</option></select></label>
+      <button type="button" id="nvidia" hidden>Speed up with your Nvidia card (0.6 GB download, once)</button>
+      <label>Who picks the clips? <select id="picker"><option value="">This app (free, offline)</option><option value="paste">Your own Claude (you copy and paste, works with any plan)</option><option value="key">Claude, by itself (needs an API key, billed to you)</option></select></label>
+      <span id="keyBox" hidden><input id="key" type="password" autocomplete="off" aria-label="Anthropic API key" placeholder="Anthropic API key">
+        <a href="https://support.claude.com/en/articles/8114531-i-created-a-claude-console-organization-how-do-i-start-using-the-claude-api" target="_blank">1. Set up an account</a>
+        <a href="https://platform.claude.com/settings/keys" target="_blank">2. Get a key</a></span>
+      <small id="credits" hidden>Sends the transcript to Anthropic. Max, Ultra and Team plans <a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans" target="_blank">include monthly API credits</a>, which you have to claim.</small>
+      <button type="button" id="forget" hidden>Forget my API key</button>
       <label><input id="redo" type="checkbox">Pick again (loses edits to this video)</label>
-      <button class="main">Find clips</button><small id="about" style="flex-basis:100%"></small></form></details>
+      <button class="main">Find clips</button><small id="about" style="flex-basis:100%"></small></form>
+    <form id="paste" hidden><button type="button" id="copyPrompt">1. Copy the prompt</button>
+      <span>2. Paste it in <a href="https://claude.ai/new" target="_blank">your Claude</a> and send it</span>
+      <label>3. Paste its answer here <textarea id="answer" required rows="2" style="vertical-align:middle"></textarea></label>
+      <button class="main">4. Make the clips</button></form></details>
   <span id="job" role="status"></span>
 </header>
 <main>
@@ -75,8 +86,9 @@ canvas { width:100%; aspect-ratio:9/16; background:#000; border-radius:6px; disp
       <label>Layout <select id="layout"><option value="auto">Auto</option><option value="fill">Fill the screen</option><option value="whole">Whole picture</option></select></label>
       <label><input id="brighten" type="checkbox">Brighten dark raids</label>
       <label><input id="mask" type="checkbox">Mask swearing</label>
-      <label id="cardRow"><input id="card" type="checkbox">Show how the raid ended</label></div>
-    <div class="bar"><small>Changes save by themselves. A purple box marks a word it was not sure of.</small><span id="state" role="status"></span></div>
+      <label id="cardRow"><input id="card" type="checkbox">Show how the raid ended</label>
+      <label id="cutRow"><input id="cut" type="checkbox">Cut out long menus</label></div>
+    <div class="bar"><small>Changes save by themselves. A purple box marks a word it was not sure of. Faded captions are in menus that are cut out.</small><span id="state" role="status"></span></div>
     <div id="captions"></div></section>
 </main>
 <script>
@@ -92,6 +104,8 @@ function state(text, bad) { $('state').textContent = text; $('state').className 
 
 // ---- the preview: the same layout as picture() in shorts.py, drawn from the original video
 const length = c => c.e - c.s
+const cuts = c => c.cut && c.menus || [], left = c => cuts(c).reduce((x, [a, b]) => x - (b - a), length(c))       // the menus that are cut out, and how long the clip is without them
+const gone = (c, t) => cuts(c).find(([a, b]) => a <= t && t < b)
 const shade = el('img', {src:'/shorts/art/shade.png'}), ending = el('img')
 function table(power) {
   const v = Array.from({length:86}, (_, i) => { const x = i * 3; return Math.min(1, Math.pow(x / 255, power) * Math.min(1, (x + 2) / 14)).toFixed(4) }).join(' ')
@@ -101,9 +115,11 @@ function draw() {
   requestAnimationFrame(draw)
   const c = clips[n]; if (!c || !L || source.readyState < 2) return
   const t = source.currentTime - c.s
-  if (!source.paused && t >= length(c)) { source.pause(); source.currentTime = c.s }
+  const skip = gone(c, t), end = skip?.[1] >= length(c) - .01
+  if (!source.paused && (t >= length(c) || end)) { source.pause(); source.currentTime = c.s + (gone(c, 0)?.[1] || 0) }
+  else if (!source.paused && skip && !source.seeking) source.currentTime = c.s + skip[1]
   if (document.activeElement !== $('seek') || !source.paused) $('seek').value = t
-  $('time').textContent = `${Math.max(0, t).toFixed(1)} / ${length(c).toFixed(1)}`; $('play').textContent = source.paused ? 'Play' : 'Pause'
+  $('time').textContent = skip ? 'Cut out' : `${Math.max(0, t).toFixed(1)} / ${length(c).toFixed(1)}`; $('play').textContent = source.paused ? 'Play' : 'Pause'
   const k = source.videoHeight / 1080, W = source.videoWidth / k, bright = c.brighten && c.lift !== 1 ? 'url(#lift)' : 'none'
   const put = (x, y, w, h, X, Y, WW, HH) => ctx.drawImage(source, x * k, y * k, w * k, h * k, X, Y, WW, HH)
   ctx.setTransform(.5, 0, 0, .5, 0, 0)
@@ -129,7 +145,7 @@ function draw() {
     ctx.globalAlpha = Math.min(1, since / .12, (L.cardTime - since) / .2); ctx.drawImage(ending, 540 - w / 2, 960 - h / 2, w, h); ctx.globalAlpha = 1
   }
   caption(c, t)
-  for (const r of document.querySelectorAll('.row')) r.classList.toggle('now', +r.children[1].value <= t && t < +r.children[2].value)
+  for (const r of document.querySelectorAll('.row')) { r.classList.toggle('now', +r.children[1].value <= t && t < +r.children[2].value); r.classList.toggle('gone', !!gone(c, +r.children[1].value)) }
 }
 function spoken([a, b, text], start) {        // the same as spoken() in shorts.py
   const sizes = text.split(' ').map(w => w.length + 1), all = sizes.reduce((x, y) => x + y)
@@ -157,6 +173,18 @@ function caption(c, t) {
     if (j >= 0 && j < said.length) { const x = left + wide(said.slice(0, j).join(' ') + (j ? ' ' : ''))
       ctx.fillStyle = '#7aa100'; ctx.fillRect(x - 10, low - size - 10, wide(said[j]) + 20, size + 20); ctx.fillStyle = '#0c0e08'; ctx.fillText(said[j], x, y) } })
 }
+// About what SOUND in engine.py does to an export, so that shouts and gunfire do not blast here either
+let sound
+source.onplay = () => {
+  if (!sound) {
+    sound = new AudioContext()
+    const press = o => new DynamicsCompressorNode(sound, o)
+    sound.createMediaElementSource(source).connect(new BiquadFilterNode(sound, {type:'highpass', frequency:70}))
+      .connect(press({threshold:-24, ratio:4, knee:6, attack:.008, release:.2}))
+      .connect(press({threshold:-6, ratio:20, knee:0, attack:.002, release:.1})).connect(new GainNode(sound, {gain:.75})).connect(sound.destination)
+  }
+  sound.resume()
+}
 function play() { if (source.paused) source.play(); else source.pause() }
 $('play').onclick = $('view').onclick = play
 $('seek').oninput = e => { source.currentTime = clips[n].s + +e.target.value }
@@ -164,11 +192,11 @@ $('seek').oninput = e => { source.currentTime = clips[n].s + +e.target.value }
 // ---- editing
 function read() {
   const captions = [...document.querySelectorAll('.row')].map(r => [+r.children[1].value, +r.children[2].value, r.children[3].value])
-  return {title:$('name').value, captions, start:+$('start').value, end:+$('end').value, layout:$('layout').value, brighten:$('brighten').checked, mask:$('mask').checked, card:$('card').checked}
+  return {title:$('name').value, captions, start:+$('start').value, end:+$('end').value, layout:$('layout').value, brighten:$('brighten').checked, mask:$('mask').checked, card:$('card').checked, cut:$('cut').checked}
 }
 function changed(titleOnly) {        // show it now, save it a moment later
   if (titleOnly !== true) restyled = true
-  const e = read(); Object.assign(clips[n], {title:e.title.trim() || clips[n].title, captions:e.captions, layout:e.layout, brighten:e.brighten, mask:e.mask, card:e.card}); state('Saving…')
+  const e = read(); Object.assign(clips[n], {title:e.title.trim() || clips[n].title, captions:e.captions, layout:e.layout, brighten:e.brighten, mask:e.mask, card:e.card, cut:e.cut}); state('Saving…')
   clearTimeout(timer); timer = setTimeout(save, 600)
 }
 function save() {
@@ -210,6 +238,7 @@ function show(i) {
   $('name').value = c.title || ''; $('layout').value = c.layout === 'square' ? 'auto' : c.layout; $('brighten').checked = c.brighten; $('mask').checked = c.mask
   if (c.ended) ending.src = `/shorts/end/${encodeURIComponent(name)}/${i + 1}?${c.ended.at}`
   $('card').checked = c.card; $('cardRow').hidden = !c.ended
+  $('cut').checked = c.cut; $('cutRow').hidden = !c.menus?.length
   $('captions').replaceChildren(...(c.captions.length ? c.captions : [[0, 1, '']]).map(row)); list()
 }
 const DULL = 'what no how god wait please yes help lets omg wow'.split(' ')
@@ -227,7 +256,7 @@ function list() {
     const b = el('button', {onclick:async () => { await settle(); state(''); show(i) }}), info = el('span'), facts = el('small'), kind = c.why?.ending; b.ariaCurrent = i === n
     const m = Math.floor(c.s / 60), s = String(Math.floor(c.s % 60)).padStart(2, '0')
     if (kind) facts.append(el('span', {className:kind, textContent:kind === 'death' ? 'Death' : 'Extraction'}), ', ')
-    facts.append(`${Math.round(length(c))} seconds, from ${m}:${s}`)
+    facts.append(`${Math.round(left(c))} seconds, from ${m}:${s}`)
     info.append(el('b', {textContent:c.title || c.text.slice(0, 42) + '…'}), facts)
     if (c.score) { const bar = el('div', {className:'strength', title:'How strong the clip looks next to the best one'}), fill = el('i'); fill.style.width = c.score / top * 100 + '%'; bar.append(fill); info.append(bar) }
     const why = reasons(c.why); if (why) info.append(el('small', {textContent:why[0].toUpperCase() + why.slice(1)}))
@@ -237,7 +266,7 @@ function list() {
   })); $('clips').scrollTop = at; count()
 }
 function count() { $('export').textContent = ticked.size ? `Export ${ticked.size} clip${ticked.size > 1 ? 's' : ''}` : 'Export ticked clips'; $('export').disabled = !ticked.size }
-for (const id of ['layout', 'brighten', 'mask', 'card']) $(id).oninput = changed
+for (const id of ['layout', 'brighten', 'mask', 'card', 'cut']) $(id).oninput = changed
 for (const id of ['start', 'end']) { $(id).onchange = save; $(id + 'Here').onclick = () => { $(id).value = (source.currentTime - clips[n].s).toFixed(1); save() } }
 $('name').oninput = () => changed(true)
 $('sort').onchange = list
@@ -263,11 +292,27 @@ let kind = ''
 async function watch() {
   const j = await api('job'); say(j.error || j.text, j.error)
   if (j.running) { kind = /xport/.test(j.text) || kind; setTimeout(watch, 1500); return }
-  if (kind) { kind = ''; if (j.project === name) { done = (await api('project/' + encodeURIComponent(name))).exported; if (!j.error) ticked.clear(); list() } }
-  else if (j.text === 'Done' && !j.error) refresh(j.project)
+  if (asked && !asked.ready) { if (j.error) asked = null; else { asked.ready = true; $('paste').hidden = false; $('answer').value = ''; say('The prompt is ready to copy') } }
+  else if (kind) { kind = ''; if (j.project === name) { done = (await api('project/' + encodeURIComponent(name))).exported; if (!j.error) ticked.clear(); list() } }
+  else if (j.text === 'Done' && !j.error) { setup(); if (j.project) { asked = null; $('paste').hidden = true }; if (j.project) refresh(j.project) }
 }
+let can = {}, asked = null        // asked: the video whose prompt the user is taking to their own Claude
+$('copyPrompt').onclick = async () => { await navigator.clipboard.writeText((await api('prompt')).text); say('Prompt copied') }
+$('paste').onsubmit = async e => { e.preventDefault(); await settle()
+  try { await api('make', {...asked.body, answer:$('answer').value}); $('redo').checked = false; watch() } catch (x) { say(x.message, true) } }
+async function setup() {        // what this computer has, and so what to offer
+  can = await api('setup'); $('speech').hidden = can.card && can.nvidia; $('nvidia').hidden = !can.card || can.nvidia; keyBox()
+}
+function keyBox() { const on = $('picker').value === 'key'; $('credits').hidden = !on; $('keyBox').hidden = !on || can.claude; $('key').required = on && !can.claude; $('forget').hidden = !on || !can.claude }
+$('picker').onchange = keyBox
+$('forget').onclick = async () => { await api('claude-key', {key:''}); setup() }
+$('nvidia').onclick = async () => { try { await api('nvidia', {}); watch() } catch (x) { say(x.message, true) } }
 $('new').querySelector('form').onsubmit = async e => { e.preventDefault(); await settle()
-  try { await api('make', {video:$('path').value, pack:$('pack').value, count:+$('count').value, claude:$('claude').checked, redo:$('redo').checked}); $('redo').checked = false; watch() }
+  const claude = $('picker').value === 'key', paste = $('picker').value === 'paste'
+  try { if (claude && !can.claude) { await api('claude-key', {key:$('key').value}); $('key').value = ''; await setup() }
+    const body = {faster:!$('speech').hidden && !!$('faster').value, video:$('path').value, pack:$('pack').value, count:+$('count').value, claude, redo:$('redo').checked}
+    await api(paste ? 'prompt' : 'make', body); $('paste').hidden = true; asked = paste ? {body} : null
+    if (!paste) $('redo').checked = false; watch() }
   catch (x) { say(x.message, true) } }
 addEventListener('beforeunload', e => { if (timer) { save(); e.preventDefault() } })
 api('packs').then(all => {
@@ -279,6 +324,7 @@ api('layout').then(x => { L = x; swears = RegExp(x.swears, 'gi')
   x.hud.forEach((p, i) => document.querySelector('defs').insertAdjacentHTML('beforeend', `<filter id="hud${i}" color-interpolation-filters="sRGB"><feComponentTransfer>${
     ['R', 'G', 'B'].map(k => `<feFunc${k} type="linear" slope="${p[9]}" intercept="${-p[8] * p[9] / 255}"/>`).join('')}</feComponentTransfer></filter>`))
   document.fonts.load('700 90px Bahnschrift'); draw() })
+setup()
 refresh().then(async () => { if ((await api('job')).running) watch() })
 </script>
 </html>

@@ -1,0 +1,30 @@
+# Makes the Windows installer for a release. Runs only when a version tag from v1 up is pushed, such as v1.0.0.
+# The release it makes is a draft: nobody else sees it until it is published by hand.
+name: Release
+on:
+  push:
+    tags: ['v[1-9]*']
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: The tag must match VERSION in installer/build.py
+        run: grep -qx "VERSION = '${GITHUB_REF_NAME#v}'" <(tr -d '\r' < installer/build.py)
+      - run: choco install nsis ffmpeg -y --no-progress
+      - name: Python packages, without Nvidia's library, which the installer leaves out
+        run: grep -v nvidia requirements.txt | pip install -r /dev/stdin -r requirements-build.txt
+      - run: python -m unittest discover -s tests
+      - run: python installer/build.py
+      - run: gh release create "$GITHUB_REF_NAME" dist/CreatrTools-Setup-*.exe --draft --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
