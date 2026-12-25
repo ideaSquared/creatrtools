@@ -1,9 +1,4 @@
-anthropic
 faster-whisper
-keyring
 numpy
-onnxruntime
-pillow
 pywebview
-rapidocr
 nvidia-cublas-cu12; sys_platform == "win32"

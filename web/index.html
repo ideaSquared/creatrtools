@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CreatrTools</title>
+<link rel="icon" href="/web/mark.svg"><link rel="stylesheet" href="/web/style.css">
+<style>
+main { max-width:640px; margin:0 auto; padding:32px 20px }
+#choose { display:block; width:100%; padding:44px 20px; border:2px dashed var(--border); border-radius:16px; background:none; font-size:18px } #choose:hover { border-color:var(--primary); background:var(--surface) }
+#choose small { display:block; font-weight:400; margin-top:6px }
+#options { display:flex; flex-wrap:wrap; gap:10px 24px; align-items:center; margin:16px 0 0 }
+#error:empty { display:none } #error { margin:16px 0 0 }
+#queue { list-style:none; margin:28px 0 0; padding:0 } #queue li { display:flex; gap:12px; align-items:center; padding:14px 0; border-top:1px solid var(--border) }
+#queue div { flex:1; min-width:0 } #queue b { display:block; font-weight:600; overflow-wrap:anywhere } #queue small { overflow-wrap:anywhere } progress { display:block; width:100%; height:6px; margin-top:8px; accent-color:var(--primary) }
+#how { margin-top:40px } #how h2 { font-size:18px; margin-bottom:12px } details { border:1px solid var(--border); border-radius:12px; background:var(--surface); margin-top:8px } summary { cursor:pointer; font-weight:600; padding:12px 16px }
+details ol { margin:0; padding:0 20px 8px 38px } details li { padding:4px 0 } details b { font-weight:600 } details p { margin:0; padding:0 16px 14px }
+</style>
+<nav class="top"><span class="brand"><img src="/web/mark.svg" alt="">CreatrTools</span></nav>
+<main>
+  <button id="choose">Choose a video<small>You get an .srt file for Premiere Pro, Final Cut Pro or DaVinci Resolve</small></button>
+  <div id="options">
+    <label><input id="hide" type="checkbox" checked>Hide swearing</label>
+    <label id="speech" hidden>Subtitles <select id="faster"><option value="">Best (1.6 GB download, once)</option><option value="1">Faster, more mistakes (0.5 GB, once)</option></select></label>
+    <button id="nvidia" hidden>Speed it up with your Nvidia card (0.6 GB, once)</button>
+  </div>
+  <p id="error" class="error" role="alert"></p>
+  <ul id="queue" aria-label="Videos"></ul>
+  <section id="how"><h2>How to add the subtitles in your editor</h2>
+    <details name="editor"><summary>Premiere Pro</summary>
+      <ol><li>Open the sequence with your video in it.</li>
+        <li>Choose <b>Window &gt; Text</b>, then the <b>Captions</b> tab.</li>
+        <li>Choose <b>Import captions from file</b>, and pick the .srt file. If you do not see it, look in the panel's <b>…</b> menu.</li>
+        <li>For the format choose <b>Subtitle</b>, and for the start point choose the start of the sequence. Click <b>OK</b>.</li>
+        <li>To change the look, click a subtitle on the timeline and set the font and colours in the <b>Properties</b> panel (<b>Essential Graphics</b> in older versions). Then, under <b>Track Style</b>, choose <b>Create Style</b>, so that all of them get it.</li>
+        <li>When you export, open <b>Captions</b> and choose <b>Burn Captions Into Video</b>.</li></ol></details>
+    <details name="editor"><summary>Final Cut Pro</summary>
+      <ol><li>Copy the .srt file to your Mac, and open the project with your video in it.</li>
+        <li>Choose <b>File &gt; Import &gt; Closed Captions</b> (<b>Captions</b> in older versions), and pick the .srt file.</li>
+        <li>Choose <b>Relative to Timeline</b>, then click <b>Import</b>. The subtitles appear above your video.</li>
+        <li>To change the look, select them all and choose <b>Edit &gt; Closed Captions &gt; Duplicate Captions to Subtitles</b>. That makes titles, which you can style in the inspector. Older versions do not have this.</li>
+        <li>When you share the video, titles are in the picture already. If you did not make titles, open <b>Roles</b> in the share window, click the <b>Captions</b> button, and choose your language under <b>Burn in captions</b>.</li></ol></details>
+    <details name="editor"><summary>DaVinci Resolve</summary>
+      <ol><li>Open the <b>Edit</b> page, with your video on the timeline.</li>
+        <li>Right-click an empty place in the <b>Media Pool</b>, choose <b>Import Subtitle</b>, and pick the .srt file.</li>
+        <li>Drag it from the Media Pool to the very start of the timeline, above your video. It gets a subtitle track of its own.</li>
+        <li>To change the look, click a subtitle, open the <b>Inspector</b>, and choose <b>Track</b>. What you set there is for all of them.</li>
+        <li>On the <b>Deliver</b> page, open <b>Subtitle Settings</b>, tick <b>Export Subtitle</b>, and set the format to <b>Burn into video</b>.</li></ol></details>
+    <details name="editor"><summary>The subtitles are early or late</summary>
+      <p>They fit the video you chose here, from its very start. If you cut that video or moved it on the timeline, do one of these: select all the subtitles and drag them until the first one fits, or export your finished edit, choose it here, and import the new file.</p></details>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id), el = (tag, props) => Object.assign(document.createElement(tag), props)
+async function api(path, body) {
+  const r = await fetch('/' + path, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}), got = await r.json()
+  if (!r.ok) throw Error(got.error); return got
+}
+const act = (path, body) => async () => { $('error').textContent = ''; try { await api(path, body) } catch (e) { $('error').textContent = e.message } watch() }
+let watching, shown = ''
+async function watch() {        // show the list, and look again for as long as something is in it
+  clearTimeout(watching)
+  const all = await api('queue'), now = JSON.stringify(all)
+  if (now !== shown) $('queue').replaceChildren(...all.map(j => {
+    const li = el('li'), info = el('div'), far = j.text.match(/(\d+)%/)
+    info.append(el('b', {textContent:j.name}), el('small', {className:j.state === 'failed' ? 'error' : '', textContent:j.file ? `Saved beside the video: ${j.file.split(/[\\/]/).pop()}` : j.text}))
+    if (j.state === 'running') { const bar = el('progress', {max:100}); if (far) bar.value = far[1]; info.append(bar) }
+    li.append(info)
+    if (j.file) li.append(el('button', {className:'main', textContent:'Show the file', onclick:act('show', {id:j.id})}))
+    if (j.state !== 'running') li.append(el('button', {textContent:j.state === 'waiting' ? 'Remove' : 'Clear', onclick:act('remove', {id:j.id})}))
+    return li
+  }).reverse())
+  if (shown && now !== shown) setup()
+  shown = now
+  if (all.some(j => ['waiting', 'running'].includes(j.state))) watching = setTimeout(watch, 1000)
+}
+async function setup() {        // what this computer has, and so what to offer
+  const has = await api('setup'); $('speech').hidden = has.card; $('nvidia').hidden = !has.card || has.nvidia || [...$('queue').querySelectorAll('b')].some(b => b.textContent.startsWith('Nvidia'))
+}
+$('choose').onclick = async () => {
+  $('choose').disabled = true; $('error').textContent = ''; const wrong = []
+  try {
+    for (const video of await api('choose', {})) await api('make', {video, hide:$('hide').checked, faster:!$('speech').hidden && !!$('faster').value}).catch(e => wrong.push(e.message))
+  } catch (e) { wrong.push(e.message) }
+  $('error').textContent = wrong.join(' '); $('choose').disabled = false; watch()
+}
+$('nvidia').onclick = act('nvidia', {})
+$('hide').checked = localStorage.hide !== 'no'; $('hide').onchange = () => { localStorage.hide = $('hide').checked ? 'yes' : 'no' }
+$('faster').value = localStorage.faster || ''; $('faster').onchange = () => { localStorage.faster = $('faster').value }
+setup(); watch()
+</script>
+</html>

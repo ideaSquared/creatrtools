@@ -7,3 +7,4 @@ names.txt
 *.jpg
 build/
 dist/
+*.srt
