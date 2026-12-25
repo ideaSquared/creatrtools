@@ -29,6 +29,9 @@ MISSING = {
                    'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'),
     'proxy_tools': ('https://raw.githubusercontent.com/jtushman/proxy_tools/db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6/LICENSE.txt',
                     'a428fb8a2e762af3eb0a6edbbb88e9b42ccfee80fd9b423958bcacf9b9abbfe4'),
+    **{f'pyobjc-{part}': ('https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v13.1/pyobjc-core/License.txt',         # one text for all of them
+                          '0ca04b07928d4872b9d9bb22187ca0426dd8bfab08f26eada0999a71dc81aaff')
+       for part in ('core', 'framework-Cocoa', 'framework-Quartz', 'framework-Security', 'framework-UniformTypeIdentifiers', 'framework-WebKit')},
 }
 NOTE = """ffmpeg.exe and ffprobe.exe (in _internal\\ffmpeg) are the FFmpeg 9.1 "essentials" build by Gyan Doshi (www.gyan.dev).
 They are licensed under the GNU General Public License, version 3: see LICENSE in this folder.
