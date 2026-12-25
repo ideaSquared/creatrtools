@@ -68,11 +68,11 @@ class Handler(BaseHTTPRequestHandler):
     def get(self, parts):
         if len(parts) == 1 and parts[0] in PAGES:
             self.reply((paths.ROOT / 'web' / PAGES[parts[0]]).read_bytes(), kind='text/html; charset=utf-8')
-        elif parts[0] == 'web' and re.fullmatch(r'(fonts/)?[\w-]+\.(css|js|svg|woff2)', '/'.join(parts[1:])):
+        elif parts[0] == 'web' and re.fullmatch(r'(fonts/|captions/)?[\w-]+\.(css|js|svg|woff2|ttf)', '/'.join(parts[1:])):
             f = paths.ROOT / 'web' / '/'.join(parts[1:])
             if not f.exists():
                 raise LookupError('Not found')
-            self.reply(f.read_bytes(), kind={'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}[f.suffix])
+            self.reply(f.read_bytes(), kind={'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf'}[f.suffix])
         elif parts == ['folder']:
             self.reply(storage.where())
         elif parts[0] in TOOLS:

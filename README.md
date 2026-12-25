@@ -47,7 +47,7 @@ It brings Python and ffmpeg along. On a PC with an Nvidia card, the Shorts page 
 | `paths.py` | Where the user's files go: `CreatrTools` in their home folder, the folder they chose, or `CREATRTOOLS_DATA` |
 | `storage.py` | Moves the user's files to a folder or drive they choose |
 | `shorts/` | The Shorts tool. `engine.py` does the work, `api.py` serves the page, `downloads.py` gets the speech model, `packs/` holds what is special to a game |
-| `web/` | The pages, in CreatrGrid's colours and type |
+| `web/` | The pages, in CreatrGrid's colours and type. `captions/` holds the caption fonts |
 | `installer/` | Makes the Windows installer |
 
 To add a tool, give it a folder with an `api.py` that has `get` and `post`, a page in `web/`, a line in `server.py`, and a link in `web/nav.js`.
@@ -67,4 +67,4 @@ Names that captions often get wrong can go in `names.txt` in the data folder.
 
 ## Other people's work
 
-Inter (SIL Open Font License, in `web/fonts`). The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL) as a separate program.
+Inter (SIL Open Font License, in `web/fonts`). The caption fonts, in `web/captions` with their licences: Barlow Semi Condensed, Poppins, Bebas Neue, Anton and Bangers (SIL Open Font License), and Luckiest Guy (Apache License 2.0). Only add fonts whose licence allows commercial use and shipping them in an app. The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL) as a separate program.

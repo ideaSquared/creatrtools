@@ -14,7 +14,7 @@ import numpy as np
 
 import paths
 import quiet
-from shorts import claude_pick, downloads, fixes, look, moments, pack as packs, screen, titles
+from shorts import claude_pick, downloads, fixes, look, moments, pack as packs, screen, styles, titles
 
 HERE = Path(__file__).parent
 OUT = paths.DATA / 'shorts'
@@ -44,8 +44,8 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Line,Bahnschrift,78,&H00E8EEEC,&H00070806,&H80000000,-1,1,6,0,2,260,260,60
-Style: Loud,Bahnschrift,124,&H003CD8FF,&H00070806,&H80000000,-1,1,9,0,2,160,160,60
+Style: Line,{font},SIZE65,{text},{outline},&H80000000,{bold},1,6,0,2,260,260,60
+Style: Loud,{font},SIZE103,{shout},{outline},&H80000000,{bold},1,9,0,2,160,160,60
 
 [Events]
 Format: Layer, Start, End, Style, MarginV, Text
@@ -58,8 +58,8 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Word,Bahnschrift,116,&H00E8EEEC,&H00070806,&H80000000,-1,1,8,0,2,120,180,MARGIN
-Style: Now,Bahnschrift,116,&H00080E0C,&H0000A17A,&H0000A17A,-1,3,10,0,2,120,180,MARGIN
+Style: Word,{font},SIZE97,{text},{outline},&H80000000,{bold},1,8,0,2,120,180,{margin}
+Style: Now,{font},SIZE97,{on},{word},{word},{bold},3,10,0,2,120,180,{margin}
 
 [Events]
 Format: Layer, Start, End, Style, MarginV, Text
@@ -298,12 +298,12 @@ def render_whole(video, clip, folder):
     """Make long.mp4, with the subtitles in the picture, and long.srt, to upload beside the original."""
     captions = [(a, b, shown(clip, text)) for a, b, text in clip['captions']]
     pop = '{\\fscx75\\fscy75\\t(0,80,\\fscx100\\fscy100)}'
-    (folder / 'long.ass').write_text(LONG_STYLE + ''.join(
+    (folder / 'long.ass').write_text(styles.filled(LONG_STYLE, styles.load()) + ''.join(
         f"Dialogue: 0,{stamp(a)},{stamp(b)},{f'Loud,0,{pop}{t.upper()}' if '!' in t else f'Line,0,{pop}{t}'}\n" for a, b, t in captions), encoding='utf-8')
     clock = lambda t: '{:02}:{:02}:{:02},{:03}'.format(*(int(t) // x % y for x, y in ((3600, 100), (60, 60), (1, 60))), round(t % 1 * 1000) % 1000)
     (folder / 'long.srt').write_text('\n'.join(f'{i}\n{clock(a)} --> {clock(b)}\n{t}\n' for i, (a, b, t) in enumerate(captions, 1)), encoding='utf-8')
     words = json.loads((folder / 'words.json').read_text(encoding='utf-8'))['words']
-    (folder / 'long.filter').write_text(f"[0:v:0]ass=long.ass[v];{bleeped(clip, words)};[said]{SOUND}[a]", encoding='utf-8')      # in a file, because it can be longer than a command may be
+    (folder / 'long.filter').write_text(f"[0:v:0]ass=long.ass:{styles.fonts()}[v];{bleeped(clip, words)};[said]{SOUND}[a]", encoding='utf-8')      # in a file, because it can be longer than a command may be
     p = quiet.start(['ffmpeg', '-v', 'error', '-progress', 'pipe:1', '-y', '-i', str(video), '-/filter_complex', 'long.filter', '-map', '[v]', '-map', '[a]',
                      *encoder(True), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'long.new.mp4'],
                     cwd=folder, stdout=subprocess.PIPE, text=True)
@@ -332,7 +332,7 @@ def render(video, clip, folder, n):
             line = ' '.join(f'{{\\alpha&H00&}}{w}{{\\alpha&HFF&}}' if i == j else w for j, w in enumerate(said))
             if stamp(times[i]) != stamp(times[i + 1]):
                 lines.append(f'Dialogue: 1,{stamp(times[i])},{stamp(times[i + 1])},Now,{margin},{{\\alpha&HFF&}}{line}')
-    (folder / f'{n}.ass').write_text(STYLE.replace('MARGIN', '560' if clip['layout'] == 'fill' else '400') + '\n'.join(lines) + '\n', encoding='utf-8')
+    (folder / f'{n}.ass').write_text(styles.filled(STYLE, styles.load(), margin=560 if clip['layout'] == 'fill' else 400) + '\n'.join(lines) + '\n', encoding='utf-8')
     more, stamp_on = stamped(clip, folder)
     long = clip['e'] - clip['s'] + 0.25
     cut, sound = joined(clip, round(long, 2))
@@ -340,7 +340,7 @@ def render(video, clip, folder, n):
     sound += f',{SOUND},afade=in:d=0.05,afade=out:st={left - 0.15:.2f}:d=0.15[a]'        # no click at either end
     # Run inside the folder, so the captions path needs no escaping. Swap the new file in only once it is complete.
     quiet.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(clip['s']), '-t', f'{long:.2f}',
-                    '-i', str(video), *SHADE, *more, '-filter_complex', f'{picture(clip)}{stamp_on},ass={n}.ass{cut}[v];{bleeped(clip, words)};{sound}', '-map', '[v]', '-map', '[a]',
+                    '-i', str(video), *SHADE, *more, '-filter_complex', f'{picture(clip)}{stamp_on},ass={n}.ass:{styles.fonts()}{cut}[v];{bleeped(clip, words)};{sound}', '-map', '[v]', '-map', '[a]',
                     *encoder(), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
                     f'{n}.new.mp4'], check=True, cwd=folder)
     os.replace(folder / f'{n}.new.mp4', folder / f'{n}.mp4')
@@ -394,7 +394,7 @@ def thumbnail(video, clip):
 
 
 def key(clip):
-    """Changes when anything that shows in the finished clip changes."""
+    """Changes when anything that shows in the finished clip changes, except the caption style."""
     return hashlib.sha1(json.dumps([clip[k] for k in ('s', 'e', 'captions', 'layout', 'brighten', 'mask', 'raid', 'hud', 'lift')] + [card(clip), LOOK] + cuts(clip)).encode()).hexdigest()
 
 
