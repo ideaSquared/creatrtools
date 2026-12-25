@@ -17,11 +17,6 @@ jobs:
           python-version: '3.13'
       - run: pip install -r requirements.txt -r requirements-build.txt
       - run: python installer/build_mac.py
-      - name: TEMPORARY, what is inside
-        run: |
-          cd dist/CreatrTools.app/Contents
-          ls Resources/licences Frameworks; du -sh .; file MacOS/CreatrTools
-          find . -type f \( -name '*.dylib' -o -name '*.so' -o -name Python -o -name 'ff*' -o -name CreatrTools \) | while read f; do echo "$(vtool -arch arm64 -show-build "$f" | awk '/minos/{print $2}') $f"; done | sort -rn | awk '$1 >= 12 || /dylib/'
       - name: Unit tests, with the ffmpeg that was just built
         run: PATH="$PWD/build/ffmpeg:$PATH" python -m unittest discover -s tests
       - run: python installer/try_mac.py

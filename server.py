@@ -2,6 +2,7 @@
 import json, re, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import unquote
 
 import downloads
@@ -106,6 +107,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """Without looking up this computer's name, as Python does: a Mac then asks the user to let the app look for devices on their network."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
     def handle_error(self, request, client_address):
         if not isinstance(sys.exception(), ConnectionError):        # the page was closed or loaded again
             super().handle_error(request, client_address)

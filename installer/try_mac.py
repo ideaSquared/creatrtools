@@ -35,11 +35,14 @@ def main():
     video = folder / 'clip.mp4'
     run(app / 'Contents/Frameworks/ffmpeg/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=320x180:d=10', '-i', folder / 'said.aiff', video)
 
-    run('open', app)
-    program = app.resolve() / 'Contents/MacOS/CreatrTools'
     find = lambda *what: subprocess.run([str(x) for x in what], capture_output=True, text=True).stdout
-    pid = wait('the app', lambda: find('pgrep', '-f', program).strip(), 60)
-    port = wait('its server', lambda: re.search(r':(\d+) \(LISTEN\)', find('lsof', '-a', '-p', pid, '-iTCP', '-sTCP:LISTEN', '-nP')), 60)[1]
+    pid = lambda: find('pgrep', '-f', app.resolve() / 'Contents/MacOS/CreatrTools').strip()
+
+    def start():
+        run('open', app)
+        wait('the app', pid, 60)
+        return wait('its server', lambda: re.search(r':(\d+) \(LISTEN\)', find('lsof', '-a', '-p', pid(), '-iTCP', '-sTCP:LISTEN', '-nP')), 60)[1]
+    port = start()
 
     def ask(path, **data):
         body = json.dumps(data).encode() if data else None
@@ -65,10 +68,15 @@ def main():
     ask('show', id=ask('queue')[0]['id'])
     time.sleep(3)
     run('screencapture', '-x', BUILD / 'screen-show.png')
+    run('osascript', '-e', f'tell application "{app}" to quit')
+    wait('the app to close', lambda: not pid(), 20)
+    print('closed')
+    port = start()
+    time.sleep(3)
     threading.Thread(target=ask, args=('choose',), kwargs=dict(now=True), daemon=True).start()
     time.sleep(5)
     run('screencapture', '-x', BUILD / 'screen-choose.png')
-    run('kill', pid)
+    run('kill', '-9', pid())
 
 
 if __name__ == '__main__':
