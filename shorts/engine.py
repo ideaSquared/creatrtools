@@ -1,12 +1,12 @@
 """Turn a long video into captioned vertical shorts. Everything runs on this computer.
 
-    python -m shorts.engine video.mp4 [--pack tarkov] [--count 12] [--claude] [--faster] [--redo]      only pick the clips
+    python -m shorts.engine video.mp4 [--pack tarkov] [--count 12] [--claude] [--faster] [--redo]      only find the clips
     python -m shorts.engine <data folder>/shorts/<video name> --export 3                     render clip 3
 
 Writes <data folder>/shorts/<video name>/: clips.json (each clip's times, captions and look), and 1.mp4, 2.mp4, ... as they are exported.
 The whole video with subtitles is long.mp4, and long.srt beside it.
 """
-import argparse, functools, hashlib, json, math, os, re, subprocess, sys, types
+import argparse, functools, hashlib, json, math, os, re, subprocess, sys, threading, time, types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -34,6 +34,9 @@ LOOK = 6                                # raise this when finished clips would l
 SWEARS = re.compile(r"\b(?:(?:mother)?fuck\w*|(?:bull)?shit\w*|bitch\w*|cunts?|dick(?:s|head\w*)?|cock(?:s|sucker\w*)?|pussy|pussies|"
                     r"assholes?|bastards?|twats?|wank\w*)\b|\b[a-z]+\*{2,}\w*", re.I)       # the last: the speech model writes some as f***ing
 BLEEP = 0.06                            # a bleep starts this much before the word, in seconds, and ends this much after
+PART, LATE = 600, 30                    # a video is listened to in parts of about this many seconds, and one ends in its last LATE
+EACH = 4                                # moments to find in each part of a stream. The page shows the best of them all first
+edits = threading.Lock()                # one change to a project's files at a time
 SMALL = titles.FILLER | set('no i the a yes you'.split())      # not worth stopping at when checking the whole video
 LONG_LOOK = 2                           # the same as LOOK, for the long video
 LONG_STYLE = """[Script Info]
@@ -66,8 +69,8 @@ Format: Layer, Start, End, Style, MarginV, Text
 """
 
 
-def read_audio(video):
-    raw = quiet.run(['ffmpeg', '-v', 'error', '-i', str(video), '-vn', '-ac', '1', '-ar', str(RATE), '-f', 's16le', '-'],
+def read_audio(video, at, length):
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-ss', str(at), '-t', str(length), '-i', str(video), '-vn', '-ac', '1', '-ar', str(RATE), '-f', 's16le', '-'],
                          check=True, stdout=subprocess.PIPE).stdout
     return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
 
@@ -78,28 +81,43 @@ def loudness(audio):
     return 20 * np.log10(np.sqrt((blocks ** 2).mean(1)) + 1e-4)
 
 
-def transcribe(audio, names, faster=False, say=print):
+def pause(audio):
+    """How much of this part to use, in samples: up to the quietest place near its end, so that no word is cut in two."""
+    size = int(RATE * moments.STEP)
+    levels = loudness(audio)[-int(LATE / moments.STEP):]
+    quietest = int(np.argmin(np.maximum(levels[:-1], levels[1:])))
+    return (len(audio) // size - len(levels) + quietest + 1) * size
+
+
+def listener(names, faster=False, say=print):
+    """A function that writes down what is said in some sound: [{w, s, e, p}]. It tells far(seconds) how far it is."""
     model = str(downloads.speech(faster, say))
-    say('Writing down what is said')
     folders = downloads.nvidia_folders()
     for d in folders:
         os.add_dll_directory(d)
         os.environ['PATH'] = d + ';' + os.environ['PATH']
     sys.modules.setdefault('av', types.ModuleType('av'))        # faster_whisper's own video reader. Not used, and not in the installer
     from faster_whisper import WhisperModel
+    ways = [('cuda', 'int8_float16')] * bool(folders) + [('cpu', 'int8')]        # trying the card without its library makes the next try hang, once the user has downloaded it
+    loaded = []
 
-    def hear(device, kind):
-        found = WhisperModel(model, device=device, compute_type=kind).transcribe(
-            audio, language='en', word_timestamps=True, vad_filter=True, condition_on_previous_text=False,
-            hotwords=names or None)[0]
-        return [dict(w=w.word, s=round(float(w.start), 2), e=round(float(w.end), 2), p=round(float(w.probability), 2)) for s in found for w in s.words]
-    if not folders:        # trying the card without its library makes the next try hang, once the user has downloaded it
-        return hear('cpu', 'int8')
-    try:
-        return hear('cuda', 'int8_float16')
-    except (RuntimeError, ValueError) as e:
-        print('no GPU, using the processor (slower):', e)
-        return hear('cpu', 'int8')
+    def hear(audio, far=lambda seconds: None):
+        out = []
+        try:
+            if not loaded:
+                loaded.append(WhisperModel(model, device=ways[0][0], compute_type=ways[0][1]))
+            for part in loaded[0].transcribe(audio, language='en', word_timestamps=True, vad_filter=True, condition_on_previous_text=False, hotwords=names or None)[0]:
+                out += [dict(w=w.word, s=round(float(w.start), 2), e=round(float(w.end), 2), p=round(float(w.probability), 2)) for w in part.words]
+                far(part.end)
+            return out
+        except (RuntimeError, ValueError) as e:
+            if len(ways) == 1:
+                raise
+            print('no GPU, using the processor (slower):', e)
+            ways.pop(0)
+            loaded.clear()
+            return hear(audio, far)
+    return hear
 
 
 def stamp(t):
@@ -261,8 +279,8 @@ def shown(clip, text):
 def whole(folder, project):
     """The long video itself, as a clip: its subtitles and its length. They come from the transcript until the user edits them."""
     words, known = (json.loads((folder / f).read_text(encoding='utf-8')) for f in ('words.json', 'analysis.json'))
-    return dict(dict(captions=moments.subtitles(words['words'], known['levels']), mask=True), **project.get('whole', {}), s=0, e=len(known['levels']) * moments.STEP,
-                hints=unsure(words['words']))
+    return dict(dict(captions=moments.subtitles(words['words'], known['levels']), mask=True), **project.get('whole', {}), s=0, e=max(project.get('length', 0), len(known['levels']) * moments.STEP),
+                hints=[] if project.get('stream') else unsure(words['words']))
 
 
 def unsure(words, start=0, end=float('inf')):
@@ -369,7 +387,19 @@ def load(folder):
 
 
 def save(folder, project):
-    (folder / 'clips.json').write_text(json.dumps(project, indent=1, ensure_ascii=False), encoding='utf-8')
+    write(folder / 'clips.json', json.dumps(project, indent=1, ensure_ascii=False))
+
+
+def write(file, text):
+    """Swap the new file in once it is complete, so that closing the app at any moment loses nothing."""
+    new = file.with_suffix('.new')
+    new.write_text(text, encoding='utf-8')
+    for wait in (0.05, 0.2, 1, 3):
+        try:
+            return os.replace(new, file)
+        except PermissionError:         # Windows does not swap a file that is just being read
+            time.sleep(wait)
+    os.replace(new, file)
 
 
 def name(clip, words, pack):
@@ -421,35 +451,68 @@ def made(folder, n):
     return folder / (f'{n}.mp4' if n else 'long.mp4')
 
 
-def analyse(video, folder, pack, say, faster=False):
-    """Everything that needs the whole video. Done once, then kept in the folder."""
+def read(file):
+    return json.loads(file.read_text(encoding='utf-8')) if file.exists() else {}
+
+
+def analyse(video, folder, pack, say, faster=False, each=lambda upto: None):
+    """Everything that needs the whole video, done once and kept in the folder. It goes in parts, and each(upto) is called after
+    every one, so that a long video can be used before it is done. If it is stopped, the next try goes on from the last part."""
     own = NAMES.read_text(encoding='utf-8').strip() if NAMES.exists() else ''
     names = ', '.join(filter(None, (own, pack.listen)))
     saved, rest = folder / 'words.json', folder / 'analysis.json'
-    heard = json.loads(saved.read_text(encoding='utf-8')) if saved.exists() else {}
-    known = json.loads(rest.read_text(encoding='utf-8')) if rest.exists() else {}
-    listen = (heard.get('names'), heard.get('faster', False)) != (names, faster)        # one of them changed, so listen again
-    if listen or not known:
-        say('Reading the sound')
-        audio = read_audio(video)
-    if listen:
-        heard = dict(names=names, faster=faster, words=transcribe(audio, names, faster, say))
-    heard.setdefault('raw', heard['words'])
-    heard['words'] = fixes.in_words(heard['raw'], fixes.load())
-    saved.write_text(json.dumps(heard), encoding='utf-8')
-    if not known:
-        known = dict(levels=[round(float(x), 1) for x in loudness(audio)], pages={})
-    if known.get('pack') != pack.id:
-        say('Looking for what happens')
-        known.update(pack=pack.id, endings=pack.find(video))
-        rest.write_text(json.dumps(known), encoding='utf-8')
+    heard, known = read(saved), read(rest)
+    if (heard.get('names'), heard.get('faster', False), known.get('pack')) != (names, faster, pack.id):       # one of them changed, so start over
+        heard, known = dict(names=names, faster=faster, words=[], raw=[], upto=0), dict(pack=pack.id, levels=[], endings=[], pages={})
+        write(saved, json.dumps(heard))
+    elif 'upto' not in heard:
+        heard.setdefault('raw', heard['words'])
+        heard['words'] = fixes.in_words(heard['raw'], fixes.load())
+        write(saved, json.dumps(heard))
+    hear, total = None, length(video)
+    while 'upto' in heard:
+        at = heard['upto']
+        far = lambda seconds: say(f'Writing down what is said, {min(99, int((at + seconds) * 100 / total)) if total else 0}%')
+        audio = read_audio(video, at, PART)
+        more = len(audio) > (PART - 1) * RATE
+        audio = audio[:pause(audio)] if more else audio
+        upto = at + len(audio) / RATE
+        words = []
+        if len(audio) >= RATE:
+            hear = hear or listener(names, faster, say)
+            far(0)
+            words = [dict(w, s=round(w['s'] + at, 2), e=round(w['e'] + at, 2)) for w in hear(audio, far)]
+        ends = pack.find(video, at, upto) if upto > at else []
+        known['levels'] = known['levels'][:round(at / moments.STEP)] + [round(float(x), 1) for x in loudness(audio)]      # it may have stopped between the two files
+        for x in ends:
+            if all(abs(x['at'] - y['at']) > 30 for y in known['endings']):          # one end screen can show on both sides of a cut
+                known['endings'].append(x)
+        write(rest, json.dumps(known))
+        with edits:                     # the user can fix words in what is done
+            heard = read(saved)
+            heard['raw'] += words
+            heard['words'] += fixes.in_words(words, fixes.load())
+            heard['upto'] = upto
+            if not more:
+                del heard['upto']
+            write(saved, json.dumps(heard))
+        each(upto)
     return heard['words'], known
+
+
+def length(video):
+    """In seconds, or 0 if the video does not say."""
+    said = quiet.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(video)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    try:
+        return float(said)
+    except ValueError:
+        return 0
 
 
 def home(video, redo):
     """The video's folder, unless that would lose the user's edits."""
     folder = OUT / Path(video).stem[:60].strip(' .')
-    if (folder / 'clips.json').exists() and not redo:
+    if (folder / 'clips.json').exists() and not redo and not load(folder).get('going'):
         raise ValueError(f'"{folder.name}" is done already. Starting over loses your edits to it.')
     return folder
 
@@ -470,37 +533,79 @@ def check(video):
         raise ValueError(f'"{Path(video).name}" is upright already. Shorts are made from wide videos.')
 
 
-def listen(video, redo, say, pack, faster):
-    """What picking needs: the video, its folder, the pack, the words, the sentences and what else is known."""
+def make(video, stream=False, count=12, redo=False, say=print, pack='any', faster=False, ready=lambda folder: None):
+    """Get one video ready for the page. Renders nothing. Returns the video's folder.
+
+    An edited video gets its subtitles. A stream gets moments to cut shorts from, found while the rest is still being listened
+    to: ready(folder) is called when there are more. count is how many the page shows first."""
     video = Path(video).resolve(strict=True)
     folder = home(video, redo)
     folder.mkdir(parents=True, exist_ok=True)
-    pack = packs.load(pack)
-    words, known = analyse(video, folder, pack, say, faster)
-    return video, folder, pack, words, moments.sentences(words), known
+    going = not redo and (folder / 'clips.json').exists()           # it was stopped, and goes on
+    kind = packs.load(pack)
 
+    def start():
+        (folder / 'exports.json').unlink(missing_ok=True)           # the numbers now mean other clips
+        save(folder, dict(video=str(video), pack=pack, clips=[]) | (dict(stream=True, going=True, count=count, faster=faster, length=length(video), picked=0) if stream else {}))
 
-def make(video, count=12, claude=False, redo=False, say=print, pack='any', faster=False, answer=''):
-    """Pick the clips of one video, ready to look at in the app. Renders nothing. Returns the video's folder.
-
-    answer is what the user's own Claude said to claude_pick.to_paste()."""
-    video, folder, pack, words, sents, known = listen(video, redo, say, pack, faster)
-    say('Picking moments')
-    if answer:
-        clips = claude_pick.pasted(sents, count, answer)
-    elif claude:
-        clips = claude_pick.pick(sents, count)
+    def find_in(upto):
+        nonlocal going
+        if not going:
+            start()
+            going = True
+        project, words, known = load(folder), read(folder / 'words.json')['words'], read(folder / 'analysis.json')
+        since = project['picked']
+        if upto > since:
+            say('Picking moments')
+            sents = [s for s in moments.sentences(words) if s['s'] >= since - moments.LONGEST]
+            found = moments.pick(sents, moments.excitement(known['levels']), max(1, round(EACH * (upto - since) / PART)), known['endings'], kind.exciting, project['clips'])
+            add(folder, found, words, known, kind, picked=upto)
+        ready(folder)
+    if stream:
+        if going:                       # it may have stopped before it had picked from the last part
+            find_in(read(folder / 'words.json').get('upto', 0))
+        known = analyse(video, folder, kind, say, faster, find_in)[1]
+        find_in(len(known['levels']) * moments.STEP)
+        with edits:
+            save(folder, dict(load(folder), going=False))
     else:
-        clips = moments.pick(sents, moments.excitement(known['levels']), count, known['endings'], pack.exciting)
-    with ThreadPoolExecutor(2) as pool:
-        clips = list(pool.map(lambda c: finished(video, c, words, known, pack), clips))
-    say('Checking unsure words against the screen')
-    for c, h in zip(clips, screen.hints(video, words, clips, known['pages'])):
-        c['hints'] = h
-    (folder / 'analysis.json').write_text(json.dumps(known), encoding='utf-8')
-    (folder / 'exports.json').unlink(missing_ok=True)       # the numbers now mean other clips
-    save(folder, dict(video=str(video), pack=pack.id, clips=clips))
+        analyse(video, folder, kind, say, faster)
+        start()
     return folder
+
+
+def add(folder, clips, words, known, pack, **more):
+    """Put clips that were just picked in the project, ready to look at."""
+    video = load(folder)['video']
+    with ThreadPoolExecutor(2) as pool:
+        clips = list(pool.map(lambda c: dict(dict(hints=unsure(words, c['s'], c['e'])), **finished(video, c, words, known, pack)), clips))
+    with edits:
+        project = load(folder)
+        save(folder, dict(project, clips=project['clips'] + clips, **more))
+
+
+def to_find(folder):
+    """What finding more shorts in a video needs: the project, its words, sentences and what else is known, and its pack."""
+    project, words = load(folder), read(folder / 'words.json')['words']
+    return project, words, moments.sentences(words), read(folder / 'analysis.json'), packs.load(project.get('pack', 'tarkov'))
+
+
+def find(folder, count=12, claude=False, answer='', say=print):
+    """Recommend more shorts, beside those there are. answer is what the user's own Claude said to claude_pick.to_paste()."""
+    project, words, sents, known, pack = to_find(folder)
+    say('Picking moments')
+    if answer or claude:
+        clips = claude_pick.pasted(sents, count, answer) if answer else claude_pick.pick(sents, count)
+        clips = [c for c in clips if moments.apart(c, project['clips'])]
+    else:
+        clips = moments.pick(sents, moments.excitement(known['levels']), count, known['endings'], pack.exciting, project['clips'])
+    if not clips:
+        raise ValueError('There is nothing more to recommend. You can still make a short from any part.')
+    say('Checking unsure words against the screen')
+    for c, h in zip(clips, screen.hints(project['video'], words, clips, known['pages'])):
+        c['hints'] = h
+    write(folder / 'analysis.json', json.dumps(known))
+    add(folder, clips, words, known, pack, **(dict(count=project['count'] + len(clips)) if 'count' in project else {}))
 
 
 def finished(video, clip, words, known, pack):
@@ -509,7 +614,7 @@ def finished(video, clip, words, known, pack):
                 ended=moments.ended(clip['s'], clip['e'], known['endings']),
                 captions=[[round(a, 2), round(b, 2), t] for a, b, t in moments.caption_groups(words, clip['s'], clip['e'])])
     clip['menus'] = menus(clip, words)
-    return dict(dict(title=name(clip, words, pack)), **clip)
+    return clip if 'title' in clip else dict(clip, title=name(clip, words, pack))
 
 
 def own(folder, start, end):
@@ -517,7 +622,7 @@ def own(folder, start, end):
     project = load(folder)
     words, known = (json.loads((folder / f).read_text(encoding='utf-8')) for f in ('words.json', 'analysis.json'))
     if not 3 <= end - start <= 180 or start < 0 or end > len(known['levels']) * moments.STEP:
-        raise ValueError('A short must be 3 to 180 seconds long, and inside the video')
+        raise ValueError('A short must be 3 to 180 seconds long, and inside the part that has been listened to')
     words, endings = words['words'], known['endings']
     clip = dict(s=round(start, 2), e=round(end, 2), yours=True, why=dict(ending=moments.ending(start, end, endings), loud=0, keywords=[], talking=0),
                 text=''.join(w['w'] for w in words if start <= w['s'] and w['e'] <= end).strip(), hints=unsure(words, start, end))
@@ -530,6 +635,7 @@ def main():
     p.add_argument('--pack', default='any', choices=packs.every(), help='what kind of video it is')
     p.add_argument('--count', type=int, default=12)
     p.add_argument('--claude', action='store_true', help='let Claude pick, from the transcript (needs an API key, billed)')
+    p.add_argument('--stream', action='store_true', help='a long stream: only find moments for shorts')
     p.add_argument('--faster', action='store_true', help='use a smaller speech model: quicker without an Nvidia card, more mistakes')
     p.add_argument('--redo', action='store_true', help='pick again, losing any edits')
     p.add_argument('--export', type=int, metavar='N', help='render clip N, or 0 for the whole video with subtitles')
@@ -537,7 +643,9 @@ def main():
     if args.export is not None:
         print('made', export(args.video, args.export))
         return
-    folder = make(args.video, args.count, args.claude, args.redo, pack=args.pack, faster=args.faster)
+    folder = make(args.video, args.stream, args.count, args.redo, pack=args.pack, faster=args.faster)
+    if not args.stream:
+        find(folder, args.count, args.claude)
     for n, c in enumerate(load(folder)['clips'], 1):
         print(f"{n}. {stamp(c['s'])} to {stamp(c['e'])}  {c.get('title', '')} {c['why']}\n   {c['text'][:160]}")
     print('in', folder)

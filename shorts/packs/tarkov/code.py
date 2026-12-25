@@ -10,13 +10,12 @@ from shorts import look, screen
 TITLE = (700, 120, 610, 0)      # width, height, x and y of the RAID ENDED title in a 1920x1080 picture
 
 
-def keyframes(video, vf, size):
-    """[(time, picture)] for the video's keyframes, a few seconds apart, which is quick because the rest are skipped."""
-    times = quiet.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time',
-                            '-of', 'csv=p=0', str(video)], check=True, capture_output=True, text=True).stdout
-    raw = quiet.run(['ffmpeg', '-v', 'error', '-skip_frame', 'nokey', '-i', str(video), '-vf', f'{vf},format=gray',
-                          '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], check=True, stdout=subprocess.PIPE).stdout
-    return list(zip([float(t) for t in re.findall(r'[\d.]+', times)], np.frombuffer(raw, np.uint8).reshape(-1, *size)))
+def keyframes(video, start, end, vf, size):
+    """[(time, picture)] for the keyframes from start to end, a few seconds apart, which is quick because the rest are skipped."""
+    p = quiet.run(['ffmpeg', '-v', 'info', '-nostats', '-skip_frame', 'nokey', '-ss', str(start), '-t', str(end - start), '-i', str(video), '-an', '-vf', f'{vf},format=gray,showinfo',
+                   '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], check=True, capture_output=True)
+    times = [start + float(t) for t in re.findall(rb'Parsed_showinfo.* pts_time:\s*([\d.]+)', p.stderr)]
+    return list(zip(times, np.frombuffer(p.stdout, np.uint8).reshape(-1, *size)))
 
 
 def outcome(text):
@@ -26,14 +25,12 @@ def outcome(text):
     return 'death' if 'killed' in text and 'action' in text else 'extraction' if 'survived' in text else ''
 
 
-def find(video):
+def find(video, start, end):
     """[{at, kind}], where at is when the end screen was first seen and kind is death or extraction."""
-    small = keyframes(video, f'scale={look.W}:{look.H}:flags=area', (look.H, look.W))
-    raid = look.hotbar(np.array([p for _, p in small], float))
-    if not raid.any():
-        return []                       # not Tarkov
+    small = keyframes(video, start, end, f'scale={look.W}:{look.H}:flags=area', (look.H, look.W))
+    raid = look.hotbar(np.array([p for _, p in small], float).reshape(-1, look.H, look.W))
     w, h, x, y = TITLE
-    titles = keyframes(video, f'scale=1920:1080,crop={w}:{h}:{x}:{y}', (h, w))
+    titles = keyframes(video, start, end, f'scale=1920:1080,crop={w}:{h}:{x}:{y}', (h, w))
     engine = screen.reader()
     found, before = [], False
     for (t, title), playing in zip(titles, raid):

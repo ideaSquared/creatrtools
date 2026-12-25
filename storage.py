@@ -62,7 +62,7 @@ def move(new, say):
             say(f'Copying, {done * 100 // total}%')
             copy(f)
             done += f.stat().st_size
-        with shorts.api.edits:              # the user can go on working until here
+        with engine.edits:              # the user can go on working until here
             for f in files(old):
                 if f.suffix == '.json' or changed(f, new / f.relative_to(old)):
                     copy(f)
@@ -99,7 +99,7 @@ def start(chosen):
     new, old = checked(chosen), paths.DATA
 
     def run():
-        left = move(new, lambda text: jobs.job.update(text=text))
+        left = move(new, lambda text: jobs.tell(text=text))
         if left:
-            jobs.job.update(note=f'Done, but some files in {old} were in use ({left}). Close the app, then you can delete that folder.')
+            jobs.tell(note=f'Done, but some files in {old} were in use ({left}). Close the app, then you can delete that folder.')
     jobs.start('shorts', '', run, 'move', f'Move everything to {new}')

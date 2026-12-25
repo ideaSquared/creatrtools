@@ -177,7 +177,7 @@ class Speech(unittest.TestCase):
             whisper.WhisperModel.return_value.transcribe.return_value = [[]]
             with mock.patch.dict(sys.modules, faster_whisper=whisper), mock.patch.dict('os.environ'), mock.patch('os.add_dll_directory'), \
                     mock.patch.object(shorts.downloads, 'speech'), mock.patch.object(shorts.downloads, 'nvidia_folders', return_value=folders):
-                shorts.transcribe(None, '', say=lambda text: None)
+                shorts.listener('', say=lambda text: None)(None)
             self.assertEqual([c.kwargs['device'] for c in whisper.WhisperModel.call_args_list], [device])
 
 
@@ -211,7 +211,7 @@ class Packs(unittest.TestCase):
 
     def test_any_video_looks_for_nothing(self):
         p = pack.load('any')
-        self.assertEqual((p.find('v'), p.examine('v', 0, 10)['hud']), ([], False))
+        self.assertEqual((p.find('v', 0, 9), p.examine('v', 0, 10)['hud']), ([], False))
 
 
 class Endings(unittest.TestCase):
