@@ -4,11 +4,12 @@ from pathlib import Path
 
 import jobs
 import paths
-from shorts import engine, look, pack
+from shorts import claude_pick, downloads, engine, look, pack
 
 QUEUE = paths.ROOT / 'render-queue.txt'             # optional, not in Git: the path of a script that shares this computer's renders
 edits = threading.Lock()                # one change to clips.json at a time
 drawing = threading.Lock()              # one thumbnail at a time
+prompt = dict(text='')                  # the last one made for the user's own Claude
 
 
 def projects():
@@ -31,13 +32,13 @@ def cleaned(edit, clip):
             raise ValueError(f'"{text}": the start must come before the end, inside the {length:.1f} second clip')
         if text:
             captions.append([round(a, 2), round(b, 2), text])
-    if edit['layout'] not in ('auto', 'square', 'fill', 'whole'):
+    if edit['layout'] not in ('auto', 'fill', 'whole'):
         raise ValueError('Unknown layout')
     start, end = float(edit['start']), float(edit['end'])
     if not 3 <= end - start <= 180:
         raise ValueError('A clip must be 3 to 180 seconds long')
     title = ' '.join(str(edit['title']).split())[:100] or clip['title']         # 100 is YouTube's limit
-    return dict(clip, title=title, captions=sorted(captions), layout=edit['layout'], brighten=bool(edit['brighten']), mask=bool(edit['mask']), card=bool(edit['card']))
+    return dict(clip, title=title, captions=sorted(captions), layout=edit['layout'], brighten=bool(edit['brighten']), mask=bool(edit['mask']), card=bool(edit['card']), cut=bool(edit['cut']))
 
 
 @functools.lru_cache(200)
@@ -56,7 +57,8 @@ def export(folder, numbers):
         jobs.job.update(text=f'Exporting {which}')
         minutes = max(1, round((clips[n - 1]['e'] - clips[n - 1]['s']) / 60))        # about as long as the clip itself
         turn = [*queue, '-n', f'Short {n}', '-m', str(minutes)] if queue else []
-        p = subprocess.Popen([*turn, sys.executable, '-u', '-m', 'shorts.engine', str(folder), '--export', str(n)],
+        program = [sys.executable] if paths.INSTALLED else [sys.executable, '-u', '-m', 'shorts.engine']         # main.py passes --export on
+        p = subprocess.Popen([*turn, *program, str(folder), '--export', str(n)],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', cwd=paths.ROOT,
                              creationflags=getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         said = ''
@@ -82,6 +84,10 @@ def get(page, parts):
         page.reply((engine.HERE / 'art' / parts[1]).read_bytes(), kind='image/png')
     elif parts == ['api', 'packs']:
         page.reply([dict(id=k, name=p['name'], about=p['about']) for k, p in pack.every().items()])
+    elif parts == ['api', 'setup']:
+        page.reply(dict(card=downloads.card(), nvidia=bool(downloads.nvidia_folders()), claude=bool(claude_pick.key())))
+    elif parts == ['api', 'prompt']:
+        page.reply(prompt)
     elif parts == ['api', 'projects']:
         page.reply(projects())
     elif parts == ['api', 'job']:
@@ -113,15 +119,25 @@ def get(page, parts):
 
 
 def post(page, parts, data):
-    if parts == ['api', 'make']:
+    if parts in (['api', 'make'], ['api', 'prompt']):
         video = Path(str(data['video']).strip().strip('"'))
         if not video.is_file():
             raise ValueError('No video at that path')
         count, claude, redo = min(max(int(data['count']), 1), 30), bool(data['claude']), bool(data['redo'])
+        faster, answer, say = bool(data['faster']), str(data.get('answer', '')), lambda t: jobs.job.update(text=t)
         kind = str(data['pack'])
         pack.load(kind)                 # refuse an unknown one now
-        jobs.start('shorts', '', lambda: jobs.job.update(project=engine.make(video, count, claude, redo, lambda t: jobs.job.update(text=t), kind).name))
+        if parts[1] == 'prompt':        # what to ask the user's own Claude. The page then sends its answer to make
+            jobs.start('shorts', '', lambda: prompt.update(text=claude_pick.to_paste(engine.listen(video, redo, say, kind, faster)[4], count)))
+        else:
+            jobs.start('shorts', '', lambda: jobs.job.update(project=engine.make(video, count, claude, redo, say, kind, faster, answer).name))
         page.reply(jobs.job)
+    elif parts == ['api', 'nvidia']:
+        jobs.start('shorts', '', lambda: downloads.nvidia(lambda t: jobs.job.update(text=t)))
+        page.reply(jobs.job)
+    elif parts == ['api', 'claude-key']:
+        claude_pick.keep_key(str(data['key']).strip())
+        page.reply({})
     elif len(parts) == 3 and parts[:2] == ['api', 'export']:
         folder = folder_of(parts[2])
         numbers = [int(n) for n in data['clips']]

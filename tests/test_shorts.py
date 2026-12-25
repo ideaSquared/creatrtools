@@ -9,7 +9,7 @@ from shorts import api as app, claude_pick, engine as shorts, look, moments, pac
 from shorts.packs.tarkov import code as tarkov
 
 CLIP = dict(s=10, e=20, captions=[], layout='auto', brighten=True, mask=True, raid=[[0, 4]], hud=True, lift=0.6)
-EDIT = dict(card=True, title='New name', start=0, end=10, captions=[], layout='fill', brighten=False, mask=False)
+EDIT = dict(card=True, cut=True, title='New name', start=0, end=10, captions=[], layout='fill', brighten=False, mask=False)
 
 
 class Edits(unittest.TestCase):
@@ -19,7 +19,7 @@ class Edits(unittest.TestCase):
         self.assertEqual((got['layout'], got['s']), ('fill', 10))
 
     def test_bad_times_and_layouts_are_refused(self):
-        for bad in (dict(captions=[[2, 1, 'x']]), dict(captions=[[1, 99, 'x']]), dict(captions=[[float('nan'), 2, 'x']]), dict(layout='x'),
+        for bad in (dict(captions=[[2, 1, 'x']]), dict(captions=[[1, 99, 'x']]), dict(captions=[[float('nan'), 2, 'x']]), dict(layout='x'), dict(layout='square'),
                     dict(end=1), dict(end=500), dict(start=float('nan'))):
             with self.assertRaises(ValueError):
                 app.cleaned(dict(EDIT, **bad), CLIP)
@@ -109,6 +109,39 @@ class Card(unittest.TestCase):
         self.assertIsNone(shorts.card(CLIP))
 
 
+class Menus(unittest.TestCase):
+    RAID = dict(CLIP, s=100, e=150, raid=[[0, 10], [38, 50]], ended=dict(kind='death', at=117), card=True, cut=True)
+
+    def test_long_menus_go_but_the_reaction_and_the_card_stay(self):
+        self.assertEqual(shorts.menus(self.RAID, []), [[11, 17], [19.4, 38]])
+
+    def test_a_word_is_finished_before_a_cut(self):
+        said = [dict(w=' oh', s=110.8, e=111.5)]
+        self.assertEqual(shorts.menus(self.RAID, said), [[11.6, 17], [19.4, 38]])
+
+    def test_little_play_or_all_play_is_left_alone(self):
+        self.assertEqual(shorts.menus(dict(self.RAID, raid=[[1, 3]], ended=None), []), [])
+        self.assertEqual(shorts.menus(dict(self.RAID, raid=[[0, 51]], ended=None), []), [])
+        self.assertEqual(shorts.menus(dict(self.RAID, raid=[], ended=None), []), [])
+
+    def test_what_is_kept(self):
+        clip = dict(self.RAID, menus=[[0, 8], [20, 50]])
+        self.assertEqual(shorts.kept(clip, 50.25), [[8, 20]])
+        self.assertEqual(shorts.kept(dict(clip, cut=False), 50.25), [[0, 50.25]])
+        self.assertNotEqual(shorts.key(clip), shorts.key(dict(clip, cut=False)))
+
+
+class Speech(unittest.TestCase):
+    def test_the_card_is_not_tried_without_its_library(self):        # it would hang once the library is there
+        for folders, device in ([], 'cpu'), (['C:/nvidia'], 'cuda'):
+            whisper = mock.MagicMock()
+            whisper.WhisperModel.return_value.transcribe.return_value = [[]]
+            with mock.patch.dict(sys.modules, faster_whisper=whisper), mock.patch.dict('os.environ'), mock.patch('os.add_dll_directory'), \
+                    mock.patch.object(shorts.downloads, 'speech'), mock.patch.object(shorts.downloads, 'nvidia_folders', return_value=folders):
+                shorts.transcribe(None, '', say=lambda text: None)
+            self.assertEqual([c.kwargs['device'] for c in whisper.WhisperModel.call_args_list], [device])
+
+
 class Title(unittest.TestCase):
     def words(self, text):
         return [dict(w=' ' + w, s=i * .3, e=i * .3 + .3, p=1) for i, w in enumerate(text.split())]
@@ -167,6 +200,16 @@ class Screen(unittest.TestCase):
 
 
 class Claude(unittest.TestCase):
+    def test_a_pasted_answer(self):
+        sents = [dict(s=i * 10, e=i * 10 + 9, text=str(i)) for i in range(10)]
+        self.assertIn('9 [90-99s] 9', claude_pick.to_paste(sents, 3))
+        good = '{"clips": [{"first": 0, "last": 2, "title": "t", "why": "w"}]}'
+        for answer in (good, f'Here you go:\n```json\n{good}\n```\nEnjoy!'):
+            self.assertEqual([(c['s'], c['e'], c['title']) for c in claude_pick.pasted(sents, 3, answer)], [(0, 29, 't')])
+        for bad in ('', 'Sorry, no.', '{"clips": [{"first": 0}]}', '{"clips": []}', good.replace('2', '99')):
+            with self.assertRaises(SystemExit):
+                claude_pick.pasted(sents, 3, bad)
+
     def test_unusable_picks_are_dropped(self):
         sents = [dict(s=i * 10, e=i * 10 + 9, text=str(i)) for i in range(10)]
         p = lambda a, b: dict(first=a, last=b, title='t', why='w')

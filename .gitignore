@@ -5,3 +5,5 @@ names.txt
 *.onnx
 *.mp4
 *.jpg
+build/
+dist/

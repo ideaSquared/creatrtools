@@ -3,6 +3,8 @@ import difflib, re, subprocess
 
 import numpy as np
 
+import quiet
+
 UNSURE = 0.5            # Whisper's own confidence in a word, from 0 to 1
 NEAR = 4                # seconds either side of the word to look at
 ALIKE = 0.7
@@ -48,7 +50,7 @@ def reader():
 
 
 def read(engine, video, at):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(at), '-i', str(video), '-frames:v', '1', '-vf', f'scale={W}:{H}',
+    raw = quiet.run(['ffmpeg', '-v', 'error', '-ss', str(at), '-i', str(video), '-frames:v', '1', '-vf', f'scale={W}:{H}',
                           '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], check=True, stdout=subprocess.PIPE).stdout
     if len(raw) != W * H * 3:
         return []

@@ -5,7 +5,12 @@ An app for creators that runs on their own computer. It turns one long video int
 - **Shorts** finds the best moments in a video, adds captions and makes them vertical.
 - **Thumbnails** cuts the subject out of a photo, adds props and words, and puts it in a picture from the video.
 
-It costs nothing to run. Claude can help choose clips, but only if the user turns it on and has their own key.
+It costs nothing to run. Claude can help choose clips, if the user wants it, in one of two ways:
+
+- **Copy and paste.** The app writes a prompt, and the user pastes it in their own Claude and its answer back in the app. Works with any Claude plan.
+- **With an API key.** The app asks Claude by itself, billed to the user's own Anthropic API key, which Windows keeps in its password store. Max, Ultra and Team plans [include monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans). The model it uses needs 30-day data retention on the account.
+
+There is no "log in with Claude": Anthropic does not allow that in other apps.
 
 ## Run it
 
@@ -15,9 +20,22 @@ You need Python 3.13, [uv](https://docs.astral.sh/uv/) and ffmpeg (`winget insta
     uv pip install -r requirements.txt
     .venv/Scripts/python main.py
 
-Add `--browser` to use it in a browser, which is easier when changing the pages.
+Add `--browser` to use it in a browser.
 
-The first photo downloads the cutout model (224 MB), and the first video downloads the speech model. After that it works offline.
+To work on it, run `.venv/Scripts/python dev.py`. It opens the app in the browser and starts it again when a Python file changes. Changes to the pages only need a refresh. The installer is only worth making when packaging could be affected, or for a release.
+
+The first photo downloads the cutout model (224 MB), and the first video downloads the speech model (1.6 GB, or 0.5 GB for the faster one that is offered without an Nvidia card). After that it works offline.
+
+## Make the installer
+
+You need [NSIS](https://nsis.sourceforge.io/) (`winget install NSIS.NSIS`).
+
+    uv pip install -r requirements-build.txt
+    .venv/Scripts/python installer/build.py
+
+From 1.0, pushing a tag such as `v1.0.0` that matches `VERSION` in `installer/build.py` makes the installer on GitHub, in a draft release.
+
+It brings Python and ffmpeg along. On a PC with an Nvidia card, the Shorts page offers to download the one Nvidia library that speeds up speech (0.6 GB).
 
 ## Where things are
 
@@ -26,10 +44,12 @@ The first photo downloads the cutout model (224 MB), and the first video downloa
 | `main.py` | Opens the window |
 | `server.py` | The local server behind it. Only this computer can reach it |
 | `jobs.py` | Runs one long job at a time |
+| `fetch.py`, `quiet.py` | Download a file once; run ffmpeg without a console window |
 | `paths.py` | Where the user's files go: `CreatrTools` in their home folder, or `CREATRTOOLS_DATA` |
-| `shorts/` | The Shorts tool. `engine.py` does the work, `api.py` serves the page, `packs/` holds what is special to a game |
+| `shorts/` | The Shorts tool. `engine.py` does the work, `api.py` serves the page, `downloads.py` gets the speech model, `packs/` holds what is special to a game |
 | `thumbnails/` | The Thumbnails tool. `draw.py` draws both the preview and the finished picture |
 | `web/` | The pages, in CreatrGrid's colours and type |
+| `installer/` | Makes the Windows installer |
 
 To add a tool, give it a folder with an `api.py` that has `get` and `post`, a page in `web/`, and a line each in `server.py`, `web/nav.js` and `web/home.html`.
 
@@ -48,4 +68,4 @@ Names that captions often get wrong can go in `names.txt` in the data folder.
 
 ## Other people's work
 
-Inter and Anton (SIL Open Font License, in the font folders). The cutout model is BiRefNet (MIT), downloaded from the rembg project (MIT).
+Inter and Anton (SIL Open Font License, in the font folders). The cutout model is BiRefNet (MIT), downloaded from the rembg project (MIT). The speech models are Whisper (MIT), converted for faster-whisper (MIT). The installer includes ffmpeg (GPL) as a separate program.

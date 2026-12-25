@@ -33,9 +33,13 @@ class Moments(unittest.TestCase):
         best = moments.pick(moments.sentences(talk(60)), moments.excitement(levels), 1)[0]
         self.assertTrue(best['s'] < 205 and best['e'] > 200)
 
+    def test_captions_break_at_full_stops_and_commas_but_do_not_show_them(self):
+        words = [dict(w=w, s=i / 4, e=i / 4 + .25) for i, w in enumerate([' Oh', ' yeah,', ' 10,000.5', ' coins...', ' ...', ' really?'])]
+        self.assertEqual([g[2] for g in moments.caption_groups(words, 0, 9)], ['Oh yeah', '10,000.5 coins', 'really?'])
+
     def test_captions_are_short_and_timed_from_the_clip_start(self):
         groups = moments.caption_groups(talk(4), 5, 9)
-        self.assertEqual(groups, [(0, 3, 'w0 w1 w2'), (3, 4, 'w3.')])
+        self.assertEqual(groups, [(0, 3, 'w0 w1 w2'), (3, 4, 'w3')])
 
 
 if __name__ == '__main__':
